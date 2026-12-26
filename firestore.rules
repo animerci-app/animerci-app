@@ -21,7 +21,8 @@ service cloud.firestore {
     function connecte() { return request.auth != null; }
     function profil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function aProfil() { return connecte() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
-    function role() { return aProfil() ? profil().role : ''; }
+    // Depuis 1.36.0 : un compte désactivé (« inactif ») n'a plus aucun rôle, donc plus aucun accès ; il lit seulement sa propre fiche.
+    function role() { return aProfil() && profil().get('inactif', false) != true ? profil().role : ''; }
     function estAdmin() { return role() == 'admin'; }
     function activitesAutorisees() { return aProfil() && 'activites' in profil() ? profil().activites : []; }
     function sienne(activiteId) { return role() == 'intervenant' && activiteId in activitesAutorisees(); }
