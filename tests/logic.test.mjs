@@ -670,7 +670,7 @@ t('lot E : accès provisoires (cases, date de fin, intervenants sans saisie des 
   assert.equal(L.accesActif({ role: 'admin' }, 'portage', '2026-11-23'), true);
   assert.equal(L.accesActif({ role: 'partenaire', acces: { materiel: true } }, 'materiel', '2026-11-23'), false);
   assert.equal(L.accesActif(null, 'materiel', '2026-11-23'), false);
-  assert.deepEqual(L.champsAcces({ materiel: true }, '2026-12-31'), { acces: { materiel: true, portage: false, budgets: false, inscriptions: false, residence: false }, accesJusqu: '2026-12-31', accesFin: 20261231 });
+  assert.deepEqual(L.champsAcces({ materiel: true }, '2026-12-31'), { acces: { materiel: true, portage: false, budgets: false, inscriptions: false, residence: false, aide: false }, accesJusqu: '2026-12-31', accesFin: 20261231 });
   assert.equal(L.champsAcces({}, 'n\'importe quoi').accesFin, 0);
   assert.deepEqual(L.resumeAcces(b, '2026-11-23'), ['Accès : Matériel, Saisie des inscriptions (jusqu\'au 31/12/2026)']);
 });
@@ -990,10 +990,10 @@ t('lot B second temps : lien social — tableaux d\'export reprennent les mêmes
 t('Résidence : accès délégable « residence » ajouté à MODULES_ACCES, même mécanisme que Matériel/Portage/Budgets', () => {
   assert.equal(L.MODULES_ACCES.residence, 'Résidence');
   assert.equal(L.accesActif({ role: 'admin' }, 'residence', '2026-11-25'), true);
-  assert.equal(L.accesActif({ role: 'intervenant', acces: { residence: true }, accesFin: 0 }, 'residence', '2026-11-25'), true);
-  assert.equal(L.accesActif({ role: 'intervenant', acces: { residence: false }, accesFin: 0 }, 'residence', '2026-11-25'), false);
-  assert.equal(L.accesActif({ role: 'benevole', acces: { residence: true }, accesFin: 20260101 }, 'residence', '2026-11-25'), false, 'accès délégué expiré');
-  assert.equal(L.accesActif({ role: 'partenaire', acces: { residence: true } }, 'residence', '2026-11-25'), false, 'un partenaire n\'a jamais accès à la Résidence');
+  assert.equal(L.accesActif({ role: 'intervenant', acces: { residence: true, aide: false }, accesFin: 0 }, 'residence', '2026-11-25'), true);
+  assert.equal(L.accesActif({ role: 'intervenant', acces: { residence: false, aide: false }, accesFin: 0 }, 'residence', '2026-11-25'), false);
+  assert.equal(L.accesActif({ role: 'benevole', acces: { residence: true, aide: false }, accesFin: 20260101 }, 'residence', '2026-11-25'), false, 'accès délégué expiré');
+  assert.equal(L.accesActif({ role: 'partenaire', acces: { residence: true, aide: false } }, 'residence', '2026-11-25'), false, 'un partenaire n\'a jamais accès à la Résidence');
 });
 t('Résidence §11.1 : validation « Personnel et remplacements » (pas un dossier RH : agent, date, motif réglable)', () => {
   const motifs = ['Congés', 'Formation'];
@@ -1064,13 +1064,13 @@ t('Résidence §11.5 : statistiques annuelles (contacts familles/résidents, jou
 });
 t('Résidence : chargement à la demande (besoins()) — personnel toujours chargé, le reste par année et par onglet ouvert, aucun accès sans la case cochée', async () => {
   const { besoins } = await import('../js/donnees.js');
-  const ctx = { auj: '2026-11-25', view: 'residence', ongletRes: 'familles', anRes: 2026, activites: [], mesActivites: [], acces: { residence: true } };
+  const ctx = { auj: '2026-11-25', view: 'residence', ongletRes: 'familles', anRes: 2026, activites: [], mesActivites: [], acces: { residence: true, aide: false } };
   const cles = c => besoins(c).map(b => `${b.col}|${b.key}`);
   for (const role of ['admin', 'intervenant', 'benevole']) assert.ok(cles({ ...ctx, role }).includes('residencePersonnel|all'), role);
   assert.ok(cles({ ...ctx, role: 'admin' }).includes('residenceFamilles|an-2026'));
   assert.ok(!cles({ ...ctx, role: 'admin' }).some(k => k.startsWith('residenceJournal|an')), 'seul l\'onglet ouvert (familles) est chargé, pas le journal');
   assert.ok(cles({ ...ctx, role: 'admin', ongletRes: 'stats' }).filter(k => k.startsWith('residence') && k !== 'residencePersonnel|all').length === 5, 'onglet « stats » : les cinq sous-collections de l\'année');
-  assert.ok(!cles({ ...ctx, role: 'benevole', acces: { residence: false } }).some(k => k.startsWith('residence')), 'sans la case « Résidence » cochée : aucun accès');
+  assert.ok(!cles({ ...ctx, role: 'benevole', acces: { residence: false, aide: false } }).some(k => k.startsWith('residence')), 'sans la case « Résidence » cochée : aucun accès');
   assert.ok(!cles({ ...ctx, role: 'partenaire', uid: 'u' }).some(k => k.startsWith('residence')), 'le partenaire n\'a jamais accès à la Résidence');
   assert.ok(cles({ ...ctx, role: 'admin', view: 'home' }).includes('residenceJournal|ouverts'), 'accueil : petite liste des entrées « à traiter » ou « en cours »');
 });
