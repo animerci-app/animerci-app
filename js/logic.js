@@ -392,9 +392,9 @@ export function texteProposition({ prenom, activite, quand, lieu, signature }) {
 // Programme d'une période (v1.39.2) : uniquement ce qui a lieu entre « du » et « au ».
 // jours : dates certaines ; aConfirmer : bon jour ou bon mois dans la période, date à préciser ; sansDate : sans repère de date, hors programme
 export function programme(activites, du, au) {
-  const jours = [], mois = new Set(), certains = new Set(), possibles = new Set(), heure = a => { const m = heureDe(a).match(/(\d+)h(\d*)/); return m ? m[1] * 60 + Number(m[2] || 0) : 9999; };
+  const jours = [], vus = [], certains = new Set(), possibles = new Set(), heure = a => { const m = heureDe(a).match(/(\d+)h(\d*)/); return m ? m[1] * 60 + Number(m[2] || 0) : 9999; };
   for (let k = 0, d = jourUTC(du); k < 1100 && isoUTC(d) <= au; k++, d.setUTCDate(d.getUTCDate() + 1)) {
-    const iso = isoUTC(d), items = []; mois.add(d.getUTCMonth());
+    const iso = isoUTC(d), items = []; vus.push(iso);
     for (const a of activites) { const o = occurrence(a, iso); if (o === 'sur') { items.push(a); certains.add(a); } else if (o) possibles.add(a); }
     if (items.length) jours.push({ date: iso, items: items.sort((x, y) => heure(x) - heure(y) || String(x.nom).localeCompare(String(y.nom), 'fr')) });
   }
@@ -403,7 +403,10 @@ export function programme(activites, du, au) {
     if (a.date || certains.has(a) || possibles.has(a)) continue;
     if (rythme(a)) { if (jourCite(a) < 0) sansDate.push(a); continue; }
     const t = SANS_ACCENT(a.jour), cites = MOIS_SANS.map((n, i) => new RegExp(`\\b${n}\\b`).test(t) ? i : -1).filter(i => i >= 0);
-    if (cites.length) { if (cites.some(i => mois.has(i))) possibles.add(a); } else if (a.jour || a.frequence) sansDate.push(a);
+    // « Première semaine de décembre » : seuls les jours 1 à 7 comptent (de même deuxième, troisième, quatrième, dernière)
+    const rang = ['premiere', 'deuxieme', 'troisieme', 'quatrieme', 'derniere'].findIndex(n => t.includes(n + ' semaine'));
+    const dansSemaine = iso => { if (rang < 0) return true; const j = Number(iso.slice(8)); if (rang < 4) return Math.ceil(j / 7) === rang + 1; return j > new Date(Date.UTC(Number(iso.slice(0, 4)), Number(iso.slice(5, 7)), 0)).getUTCDate() - 7; };
+    if (cites.length) { if (vus.some(iso => cites.includes(Number(iso.slice(5, 7)) - 1) && dansSemaine(iso))) possibles.add(a); } else if (a.jour || a.frequence) sansDate.push(a);
   }
   const tri = (x, y) => String(x.nom).localeCompare(String(y.nom), 'fr');
   return { jours, aConfirmer: [...possibles].sort(tri), sansDate: sansDate.sort(tri) };
