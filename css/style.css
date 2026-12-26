@@ -253,3 +253,16 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .aide-som-groupe a:hover,.aide-som-groupe a:focus{color:var(--prune);border-bottom-color:currentColor}
 .aide-corps h2{margin-top:22px}
 .aide-corps h2:first-child{margin-top:0}
+/* Bulles d'explication façon bande dessinée (v1.38.0) */
+#bulle-voile{position:fixed;inset:0;z-index:80}
+#bulle-halo{position:fixed;z-index:81;border-radius:12px;border:3px solid #F2B8C6;box-shadow:0 0 0 9999px rgba(47,26,42,.45);pointer-events:none}
+#bulle{position:fixed;z-index:82;width:min(340px,calc(100vw - 20px));background:#fff;border:3px solid var(--prune);border-radius:26px;padding:16px 20px;box-shadow:0 14px 34px rgba(47,26,42,.3)}
+#bulle h3{font-size:19px;color:var(--prune);margin:0 0 4px}
+#bulle p{margin:0 0 12px}
+#bulle .bec{position:absolute;overflow:visible}
+#bulle .bec path{fill:#fff;stroke:var(--prune);stroke-width:3;stroke-linejoin:round;stroke-linecap:round}
+#bulle .bec-gauche{left:-33px}
+#bulle .bec-bas{top:calc(100% - 1px)}
+.bulle-bas{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:14px}
+.bulle-passer{background:none;border:0;text-decoration:underline;color:var(--prune);font:inherit;min-height:44px}
+.bulle-nouv{display:inline-block;background:var(--prune);color:#fff;border-radius:99px;padding:1px 10px;font-size:12px;font-weight:800;margin-bottom:4px}
