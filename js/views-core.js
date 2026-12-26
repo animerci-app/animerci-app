@@ -27,7 +27,7 @@ function alertesCard() {
   return `<div class="card alertes" style="margin-top:16px"><h2>Alertes</h2>${al.length ? al.map(a => `<button class="row" style="width:100%;background:none;border:0;border-top:1px solid var(--ligne);text-align:left" data-action="${a.act ? 'open-act' : 'nav'}" ${a.act ? `data-id="${a.act}"` : `data-v="${a.vue}"${a.tab ? ` data-tab="${a.tab}"` : ''}`}>
     <span class="pill ${lib[a.niveau][0]}">${lib[a.niveau][1]}</span><div class="grow">${esc(a.texte)}</div></button>`).join('') : '<div class="empty"><b>Aucune alerte</b>Tout est à jour.</div>'}</div>`;
 }
-// Effectifs (depuis 1.28.0, demande de Madeleine) : compteurs automatiques, comptés côté serveur (voir compterEffectifs, adhesions.js) sans télécharger les fiches ni l'annuaire.
+// Effectifs (depuis 1.28.0, demande de l'administratrice) : compteurs automatiques, comptés côté serveur (voir compterEffectifs, adhesions.js) sans télécharger les fiches ni l'annuaire.
 // Affiche un repère de chargement tant que le résultat n'est pas encore revenu (quelques dizaines de millisecondes), jamais un zéro trompeur.
 // Portage de repas (depuis 1.29.0) : remonté ici seulement si l'écran Portage a déjà été ouvert une fois dans la session (même principe que les alertes régie/budgets) ; sinon rien n'est lu en plus.
 function effectifsCard() {

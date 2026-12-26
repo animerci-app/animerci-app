@@ -104,7 +104,7 @@ export async function compterFiches(auj = aujourdhui()) {
   const [adh, verif] = await Promise.all([store.nombre('seniors', ['adhAnnee', '<', cible]), store.nombre('seniors', ['verifieLe', '<', L.seuilVerification(auj, mois)])]);
   return { adh, verif, cible, mois };
 }
-// Effectifs (depuis 1.28.0, demande de Madeleine) : compteurs automatiques sur l'accueil, calculés côté serveur (4 lectures, une seule fois par ouverture de l'accueil),
+// Effectifs (depuis 1.28.0, demande de l'administratrice) : compteurs automatiques sur l'accueil, calculés côté serveur (4 lectures, une seule fois par ouverture de l'accueil),
 // sans jamais relire toutes les fiches ni tout l'annuaire. « Autre public » est déduit (total − adhérents − résident·es) plutôt que recompté séparément, pour rester valable
 // quel que soit le libellé exact utilisé en interne pour ce statut.
 export async function compterEffectifs() {

@@ -1041,6 +1041,7 @@ export const dateEnNombre = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? Numb
 export function accesActif(user, module, auj) {
   if (!user || !(module in MODULES_ACCES)) return false;
   if (user.role === 'admin') return true;
+  if (missionTerminee(user, auj)) return false;
   if (user.role !== 'intervenant' && user.role !== 'benevole') return false;
   if (module === 'inscriptions' && user.role !== 'benevole') return false;
   // Guide Administratrice (v1.35.0) : accès SUPPLÉMENTAIRE, en plus du guide déjà accessible à tout intervenant·e ou bénévole (voir views-aide.js, guidesVisibles).
@@ -1053,6 +1054,22 @@ export function champsAcces(cases, jusqu) {
   const acces = {}; for (const k of Object.keys(MODULES_ACCES)) acces[k] = !!(cases && cases[k]);
   const ok = DATE_ISO.test(jusqu || '');
   return { acces, accesJusqu: ok ? jusqu : '', accesFin: ok ? dateEnNombre(jusqu) : 0 };
+}
+/* ---------- Statut et fin de mission (v1.37.0) ---------- */
+export const STATUTS_PERSONNE = { '': 'Équipe du service', bourse: 'Jeune adulte (bourse)', civique: 'Service civique', stagiaire: 'Stagiaire' };
+/** Jeune adulte, service civique ou stagiaire (jamais l'administratrice ni un partenaire). */
+export const estAccueilli = u => !!u && (u.role === 'intervenant' || u.role === 'benevole') && !!u.statut && u.statut in STATUTS_PERSONNE;
+/** Le compte est fermé à partir du lendemain de la fin de mission (la règle Firestore applique la même limite). */
+export const missionTerminee = (u, auj) => !!u && u.role !== 'admin' && Number(u.finMissionNum) > 0 && dateEnNombre(auj) > Number(u.finMissionNum);
+export function champsStatut(statut, fin) {
+  const s = statut && statut in STATUTS_PERSONNE ? statut : '', ok = !!s && DATE_ISO.test(fin || '');
+  return { statut: s, finMission: ok ? fin : '', finMissionNum: ok ? dateEnNombre(fin) : 0 };
+}
+/** Le dossier d'accueil d'un compte : celui qui lui est relié, sinon celui de même type et de même e-mail. */
+export function dossierDe(u, accueils, statut = u && u.statut) {
+  if (!u || !statut) return null;
+  const mail = String(u.email || '').toLowerCase(), memes = accueils.filter(d => d.type === statut);
+  return memes.find(d => u.id && d.compteUid === u.id) || memes.find(d => !d.compteUid && !d.clos && mail && String(d.email || '').toLowerCase() === mail) || null;
 }
 /** Texte court des accès d'un compte, pour la liste de l'Équipe. */
 export function resumeAcces(user, auj) {
@@ -1158,6 +1175,8 @@ export function alertesAccueils({ accueils = [], benevoles = [], categorieBenevo
   if (bilans.length) A.push({ niveau: 'info', texte: `${bilans.length} bilan${pl(bilans.length)} à préparer : ${liste(bilans, nomAccueil)}`, vue: 'accueils', tab: bilans[0].type });
   const retards = ouverts.filter(d => d.type === 'bourse' && statutAccueil(d, auj) === 'encours' && bilanHeures(d, auj).retard > seuilHeures);
   if (retards.length) A.push({ niveau: 'warn', texte: `Bourse : ${retards.length} jeune${pl(retards.length)} en retard sur les heures prévues : ${liste(retards, d => `${nomAccueil(d)} (${bilanHeures(d, auj).retard} h)`)}`, vue: 'accueils', tab: 'bourse' });
+  const fins = ouverts.filter(d => d.compteUid && d.fin && d.fin >= auj && d.fin <= plusJours(auj, 7));
+  if (fins.length) A.push({ niveau: 'info', texte: `Fin de mission : ${liste(fins, d => `${nomAccueil(d)} le ${fmtDate(d.fin)}`)}. Compte fermé automatiquement le lendemain.`, vue: 'accueils', tab: fins[0].type });
   const atteints = ouverts.filter(d => d.type === 'bourse' && num(d.objectifHeures) > 0 && bilanHeures(d, auj).validees >= num(d.objectifHeures) && !d.valideLe);
   if (atteints.length) A.push({ niveau: 'info', texte: `Bourse : objectif d'heures atteint, validation du dossier à noter : ${liste(atteints, nomAccueil)}`, vue: 'accueils', tab: 'bourse' });
   if (mois === 12 && categorieBenevole) { const r = aRemercier(benevoles, categorieBenevole, an); if (r.length) A.push({ niveau: 'info', texte: `${r.length} bénévole${pl(r.length)} à remercier pour ${an}`, vue: 'annuaire' }); }

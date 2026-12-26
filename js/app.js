@@ -31,7 +31,7 @@ import * as aide from './views-aide.js';
 // Ordre des rubriques : regroupé en 6 blocs visuels (v1.24.0), selon l'enchaînement réel du travail du service plutôt que l'ordre d'ajout des lots (voir GROUPES ci-dessous).
 const NAV = {
   admin: [['home', 'Accueil', '⌂'], ['chercher', 'Chercher', '⌕'], ['taches', 'Tâches', '✓'], ['bilans', 'Bilans', '▮'],
-    ['seniors', 'Personnes', '☺'], ['portage', 'Portage', '◉'], ['liensocial', 'Lien social', '♡'], ['residence', 'Résidence', '🏠'], ['accueils', 'Accueils jeunes et stagiaires', '☼'],
+    ['seniors', 'Personnes', '☺'], ['portage', 'Portage', '◉'], ['liensocial', 'Lien social', '♡'], ['residence', 'Résidence', '🏠'],
     ['activites', 'Activités', '♥'], ['planning', 'Planning', '▦'], ['questionnaires', 'Questionnaires', '✎'], ['voyages', 'Voyages et sorties', '✈'],
     ['annuaire', 'Annuaire', '☎'], ['partenaires', 'Partenaires', '⇄'], ['equipe', 'Équipe', '☻'],
     ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'],
@@ -46,7 +46,7 @@ const NAV = {
 // Un groupe sans aucune rubrique visible pour le rôle (ou le module) en cours ne s'affiche pas (ni titre, ni séparateur orphelin).
 const GROUPES = [
   { titre: 'Pilotage du jour', cles: ['home', 'chercher', 'taches', 'bilans'] },
-  { titre: 'Publics accompagnés', cles: ['seniors', 'portage', 'liensocial', 'residence', 'accueils'] },
+  { titre: 'Publics accompagnés', cles: ['seniors', 'portage', 'liensocial', 'residence'] },
   { titre: 'Activités et sorties', cles: ['activites', 'planning', 'questionnaires', 'voyages'] },
   { titre: 'Partenaires et équipe', cles: ['annuaire', 'partenaires', 'equipe'] },
   { titre: 'Ressources', cles: ['materiel', 'budgets', 'regie'] },
@@ -89,7 +89,7 @@ function synchroniser() {
   // Écran « Activités » : places prises par activité, comptées côté serveur (beaucoup moins de lectures que de tout télécharger)
   // Accueil : alertes « adhésions » et « fiches à vérifier » comptées côté serveur (2 lectures, aucune fiche téléchargée)
   if (u.role === 'admin' && S.view === 'home' && S.compteursFichesNav !== S.navId) { S.compteursFichesNav = S.navId; const nav = S.navId; adhs.compterFiches().then(r => { if (nav === S.navId && S.user) { S.compteursFiches = r; planifierRendu(); } }).catch(e => console.warn('comptage des fiches', e)); }
-  // Accueil : effectifs (adhérent·es, résident·es, autre public, annuaire) comptés côté serveur (4 lectures, aucune fiche téléchargée) — demande de Madeleine (v1.28.0)
+  // Accueil : effectifs (adhérent·es, résident·es, autre public, annuaire) comptés côté serveur (4 lectures, aucune fiche téléchargée) — demande de l'administratrice (v1.28.0)
   if (u.role === 'admin' && S.view === 'home' && S.compteursEffectifsNav !== S.navId) { S.compteursEffectifsNav = S.navId; const nav = S.navId; adhs.compterEffectifs().then(r => { if (nav === S.navId && S.user) { S.compteursEffectifs = r; planifierRendu(); } }).catch(e => console.warn('comptage des effectifs', e)); }
   if (u.role === 'admin' && S.view === 'activites' && S.compteursNav !== S.navId && S.cache.activites.length) { S.compteursNav = S.navId; compterPlaces(S.navId); }
 }
@@ -144,7 +144,7 @@ function apresConnexion() {
   });
 }
 function ecranSansRole() {
-  if (S.user.inactif) return `<div class="login"><div class="card"><h1>Accès désactivé</h1><p>Votre compte (${esc(S.user.email)}) est désactivé pour le moment. Demandez à l'administratrice de le réactiver.</p><button class="btn" data-action="logout">Se déconnecter</button></div></div>`;
+  if (S.user.inactif) return `<div class="login"><div class="card"><h1>${S.user.finMission ? 'Mission terminée' : 'Accès désactivé'}</h1><p>Votre compte (${esc(S.user.email)}) est ${S.user.finMission ? 'fermé car votre mission est terminée. Merci pour votre aide ! Si elle est prolongée, demandez à l\'administratrice de changer la date de fin.' : 'désactivé pour le moment. Demandez à l\'administratrice de le réactiver.'}</p><button class="btn" data-action="logout">Se déconnecter</button></div></div>`;
   return `<div class="login"><div class="card"><h1>Accès à activer</h1><p>Votre compte (${esc(S.user.email)}) est bien connecté, mais aucun rôle ne lui a encore été attribué. Demandez à l'administratrice de l'activer.</p>
   ${S.user.erreur ? `<div class="err">${esc(S.user.erreur)}</div>` : ''}<button class="btn" data-action="logout">Se déconnecter</button></div></div>`;
 }
@@ -155,7 +155,7 @@ function boutonNav(k, l, ic, courante) {
 }
 function nav() {
   const items = navPour(S.user), parCle = new Map(items.map(it => [it[0], it]));
-  const courante = S.view === 'activite' ? 'activites' : S.view;
+  const courante = S.view === 'activite' ? 'activites' : S.view === 'accueils' ? 'equipe' : S.view;
   // Regroupement visuel (v1.24.0) : un groupe sans aucun item visible pour ce rôle ne s'affiche pas (ni titre, ni séparateur orphelin).
   // GROUPES décrit la mise en page de l'administratrice ; les rubriques propres aux autres rôles (ex. « Inscriptions » du bénévole, « Mes échanges » du partenaire) ne s'y trouvent pas :
   // elles sont ajoutées sans titre, dans un dernier bloc, pour ne jamais disparaître du menu (filet de sécurité).
@@ -180,7 +180,7 @@ setRender(() => {
   if (!S.user) { side.innerHTML = ''; side.style.display = 'none'; document.querySelector('.app').style.display = 'block'; main.innerHTML = ecranConnexion(); apresConnexion(); return; }
   if (!S.user.role) { side.style.display = 'none'; main.innerHTML = ecranSansRole(); return; }
   document.querySelector('.app').style.display = ''; side.style.display = '';
-  const autorisees = navPour(S.user).map(x => x[0]).concat(['admin', 'intervenant'].includes(S.user.role) ? ['activite'] : []);
+  const autorisees = navPour(S.user).map(x => x[0]).concat(['admin', 'intervenant'].includes(S.user.role) ? ['activite'] : [], S.user.role === 'admin' && moduleActif('accueils') ? ['accueils'] : []);
   if (!autorisees.includes(S.view)) S.view = ACCUEIL[S.user.role];
   side.innerHTML = nav();
   const faible = MODE_REEL && S.mdpLongueur && S.mdpLongueur < P('securite.motDePasseMin') ? `<div class="err" role="alert" style="background:#fff6e0;border-color:#e0b060;color:#5a3a00"><b>Votre mot de passe est trop court</b> (minimum ${P('securite.motDePasseMin')} caractères). <button class="btn sec" data-action="mdp-form" style="margin-left:8px">Le changer maintenant</button></div>` : '';

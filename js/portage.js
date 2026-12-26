@@ -2,7 +2,7 @@
 // Tout est écrit pour l'ORGANISATION du service (qui reçoit le portage, quels jours, depuis quand) : aucun motif ni champ de santé.
 // Accès : l'administratrice et l'équipe (intervenant·es, bénévoles) consultent et saisissent ; chaque événement garde « saisi par ». La suppression, l'initialisation et les exports restent à l'administratrice.
 // L'équipe ne lit pas les fiches des personnes : un document « portage » par bénéficiaire recopie le strict nécessaire (nom, sexe, année de naissance, jours de livraison).
-// Depuis 1.32.0 (retour de Philippe du 26/11/2026) : le statut (Adhérent/Résident/Autre) de chaque bénéficiaire est recopié dans le document « portage » ci-dessus (champ non
+// Depuis 1.32.0 (retour d'usage du 26/11/2026) : le statut (Adhérent/Résident/Autre) de chaque bénéficiaire est recopié dans le document « portage » ci-dessus (champ non
 // sensible, visible par toute l'équipe ayant accès à Portage). Ses coordonnées (téléphone, adresse) sont recopiées dans une collection séparée, « portageCoord », réservée à
 // l'administratrice et aux bénévoles (y compris étudiants, services civiques et stagiaires, qui utilisent ce même rôle) : masquées pour les intervenant·es, qui n'en ont pas
 // besoin pour leur travail (voir firestore.rules). Les partenaires n'ont, comme avant, aucun accès à cet écran. « + Nouvelle personne », « Importer une liste » et

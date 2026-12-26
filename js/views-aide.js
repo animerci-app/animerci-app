@@ -36,6 +36,8 @@ function guideCharge(k) {
 function guidesVisibles(user) {
   if (!user) return [];
   if (user.role === 'admin') return ['admin', 'equipe', 'stagiaires'];
+  // v1.37.0 : jeunes adultes, services civiques et stagiaires ont le guide Stagiaires, quel que soit leur rôle.
+  if (L.estAccueilli(user)) return L.accesActif(user, 'aide', aujourdhui()) ? ['stagiaires', 'admin'] : ['stagiaires'];
   if (user.role === 'intervenant') return L.accesActif(user, 'aide', aujourdhui()) ? ['equipe', 'admin'] : ['equipe'];
   if (user.role === 'benevole') return L.accesActif(user, 'aide', aujourdhui()) ? ['stagiaires', 'admin'] : ['stagiaires'];
   return []; // partenaire : pas de guide

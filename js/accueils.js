@@ -4,9 +4,9 @@
 // Les heures de mission de la bourse sont saisies par l'administratrice seule. Les calculs (heures restantes, retard, alertes, chiffres) sont dans logic.js.
 import { store } from './store.js';
 import * as L from './logic.js';
-import { P } from './parametres.js';
+import { P, moduleActif } from './parametres.js';
 import { classeur, documentHtml, imprimer } from './backup.js';
-import { S, pret, chargement, $, esc, aujourdhui, initiales, render, toast, modal, closeModal, confirmer, telecharger, sauver, mettreCorbeille, peutAdmin } from './ui.js';
+import { S, pret, chargement, $, esc, aujourdhui, initiales, render, toast, modal, closeModal, confirmer, telecharger, sauver, mettreCorbeille, peutAdmin, go } from './ui.js';
 
 const ONGLETS = [...Object.entries(L.ONGLETS_ACCUEIL), ['chiffres', 'Chiffres de l\'année']];
 export const ongletAccueils = () => (ONGLETS.some(o => o[0] === S.ongletAccueils) ? S.ongletAccueils : 'bourse');
@@ -18,14 +18,27 @@ const PILL_STATUT = { avenir: 'p-bleu', encours: 'p-ok', termine: 'p-warn', clos
 const PILL_CONV = { sans: 'p-bleu', asigner: 'p-warn', signee: 'p-ok' };
 const liste = () => S.cache.accueils;
 const accueilDe = id => liste().find(x => x.id === id);
+/** Onglets de la rubrique Équipe (v1.37.0) : les comptes, puis les dossiers d'accueil (réservés à l'administratrice). */
+export function ongletsEquipe(actif) {
+  const t = [['acces', 'Accès à l\'outil'], ...(moduleActif('accueils') ? ONGLETS : [])];
+  return `<div class="filters" role="tablist">${t.map(([k, l]) => `<button role="tab" data-action="ac-tab" data-v="${k}" aria-pressed="${actif === k}">${l}</button>`).join('')}</div>`;
+}
+/** Depuis la fiche d'une personne : ouvre son dossier, ou le prépare avec nom et e-mail. */
+export function ouvrirDossier(u, type, fin) {
+  const d = L.dossierDe(u, liste(), type);
+  S.ongletAccueils = type; go('accueils');
+  if (d) return detail(d.id, d);
+  const mots = String(u.nom || '').trim().split(/\s+/), prenom = mots.length > 1 ? mots.shift() : '';
+  formulaire(null, type, { nom: mots.join(' '), prenom, email: u.email || '', fin: fin || '', compteUid: u.id });
+}
 
 /* ---------- Écran ---------- */
 export function accueils() {
-  if (!pret('accueils')) return chargement('Accueils jeunes et stagiaires');
+  if (!pret('accueils')) return chargement('Équipe');
   const tab = ongletAccueils(), nouveau = tab !== 'chiffres';
-  return `<div class="top"><div><h1>Accueils jeunes et stagiaires</h1><p>Jeunes adultes de la bourse, services civiques et stagiaires accueillis par le service : dates, missions, convention, suivi et heures.</p></div>
+  return `<div class="top"><div><h1>Équipe</h1><p>Jeunes adultes de la bourse, services civiques et stagiaires accueillis par le service : dates, missions, convention, suivi et heures.</p></div>
     <div class="quick">${nouveau ? `<button class="btn" data-action="ac-form" data-type="${tab}">+ Nouvelle fiche</button>` : '<button class="btn sec" data-action="ac-xlsx">Excel (.xlsx)</button><button class="btn sec" data-action="ac-pdf">PDF / Imprimer</button>'}</div></div>
-  <div class="filters" role="tablist">${ONGLETS.map(([k, l]) => `<button role="tab" data-action="ac-tab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>
+  ${ongletsEquipe(tab)}
   ${tab === 'chiffres' ? vueChiffres() : vueListe(tab)}`;
 }
 function vueListe(type) {
@@ -69,8 +82,8 @@ function detail(id, d = accueilDe(id)) {
 }
 
 /* ---------- Formulaire ---------- */
-function formulaire(id, type) {
-  const e = id ? accueilDe(id) : { type, convention: { etat: 'asigner' }, objectifHeures: P('accueils.objectifHeures'), montant: P('accueils.montantBourse'), etatDossier: P('accueils.etatsDossier')[0] };
+function formulaire(id, type, init = {}) {
+  const e = id ? accueilDe(id) : { ...init, type, convention: { etat: 'asigner' }, objectifHeures: P('accueils.objectifHeures'), montant: P('accueils.montantBourse'), etatDossier: P('accueils.etatsDossier')[0] };
   if (!e) return; type = e.type; const conv = e.convention || {};
   modal(`<h2>${id ? esc(L.nomAccueil(e)) : 'Nouvelle fiche : ' + L.TYPES_ACCUEIL[type]}</h2>
   <div class="two"><div class="field"><label for="a1">Nom</label><input id="a1" maxlength="80" autocomplete="off" value="${esc(e.nom || '')}"></div><div class="field"><label for="a2">Prénom</label><input id="a2" maxlength="80" autocomplete="off" value="${esc(e.prenom || '')}"></div></div>
@@ -90,13 +103,16 @@ function formulaire(id, type) {
   <div class="quick" style="margin-top:6px"><button class="btn" id="saveAc">Enregistrer</button><button class="btn ghost" data-action="close">Annuler</button></div>`);
   const v = k => { const el = $('#' + k); return el ? el.value.trim() : undefined; };
   $('#saveAc').onclick = async () => {
-    const d = { ...(id ? { id } : {}), type, clos: !!e.clos, nom: v('a1'), prenom: v('a2'), tel: v('a3'), email: v('a4'), debut: v('a5'), fin: v('a6'), missions: v('a12'), bilan: v('a18'),
+    const d = { ...(id ? { id } : {}), ...(e.compteUid ? { compteUid: e.compteUid } : {}), type, clos: !!e.clos, nom: v('a1'), prenom: v('a2'), tel: v('a3'), email: v('a4'), debut: v('a5'), fin: v('a6'), missions: v('a12'), bilan: v('a18'),
       convention: { etat: v('a15'), echeance: v('a16'), ou: v('a17') } };
     if (type === 'stagiaire') { d.etablissement = v('a7'); d.referent = v('a8'); }
     if (type === 'bourse') { d.objectifHeures = Number(v('a9')); d.montant = v('a10') === '' ? '' : Number(v('a10')); d.etatDossier = v('a11'); }
     if (type === 'civique') { d.objectifs = v('a13'); d.pointsOrganisation = v('a14'); }
     const err = L.erreurAccueil(d); if (err) return toast(err);
     const nid = await sauver('accueils', d, 'Fiche enregistrée');
+    // La date de fin du dossier relié devient celle du compte (prolongation ou raccourcissement de la mission).
+    const u = S.cache.users.find(x => (d.compteUid && x.id === d.compteUid) || (x.email && d.email && x.email.toLowerCase() === d.email.toLowerCase()));
+    if (u && L.estAccueilli(u) && u.statut === type && (u.finMission || '') !== (d.fin || '')) await sauver('users', { id: u.id, ...L.champsStatut(type, d.fin) }, 'Date de fin du compte mise à jour');
     closeModal(); detail(nid, { ...(id ? e : {}), ...d, id: nid });
   };
 }
@@ -145,7 +161,7 @@ const entete = an => [`Accueils : chiffres ${an} (AniMerci, ${P('nomService')}),
 
 /* ---------- Actions ---------- */
 export const actions = {
-  'ac-tab': el => { S.ongletAccueils = el.dataset.v; render(); },
+  'ac-tab': el => { if (el.dataset.v === 'acces') return go('equipe'); S.ongletAccueils = el.dataset.v; if (S.view === 'accueils') render(); else go('accueils'); },
   'ac-form': el => { if (peutAdmin()) formulaire(el.dataset.id, el.dataset.type); },
   'ac-detail': el => detail(el.dataset.id),
   'ac-h-add': el => peutAdmin() && ajouterHeures(el.dataset.id),

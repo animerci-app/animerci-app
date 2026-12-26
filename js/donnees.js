@@ -106,9 +106,9 @@ export function besoins(c) {
     const an = c.auj.slice(0, 4), du = (c.stat && c.stat.du) || `${an}-01-01`, au = (c.stat && c.stat.au) || `${an}-12-31`;
     add('seances', `bilan-${du}-${au}`, [['date', '>=', du], ['date', '<=', au]]);
   }
-  if (v === 'equipe') { add('users', 'all'); add('contacts', 'all'); }
+  if (v === 'equipe') { add('users', 'all'); add('contacts', 'all'); add('accueils', 'all'); }
   // Accueils (lot E) : toutes les fiches (quelques dizaines) et l'Annuaire (bénévoles, pour les chiffres)
-  if (v === 'accueils') { add('accueils', 'all'); add('contacts', 'all'); }
+  if (v === 'accueils') { add('accueils', 'all'); add('contacts', 'all'); add('users', 'all'); }
   // Questionnaires et sondages (lot J) : tous les questionnaires (petite liste) ; les réponses d'un questionnaire seulement quand sa fiche de résultats est ouverte.
   if (v === 'questionnaires') { add('questionnaires', 'all'); if (c.questActId) add('reponsesQuestionnaire', 'q-' + c.questActId, ['questionnaireId', '==', c.questActId]); }
   // Bibliothèque des voyages et sorties (lot J) : toutes les sorties, et l'Annuaire pour choisir prestataire et transporteur.
