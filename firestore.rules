@@ -211,6 +211,18 @@ service cloud.firestore {
       allow update: if false;
     }
 
+    // Guides du menu Aide (v1.35.0) : textes et PDF rangés ici, jamais dans le code public. Lecture selon le rôle, écriture administratrice seule.
+    //   « equipe » : intervenant·es ; « stagiaires » : bénévoles ; « admin » : administratrice, plus les comptes dont la case « Guide Administratrice » est cochée (avec sa date de fin).
+    function litGuide(g) { return estAdmin() || (g == 'equipe' && role() == 'intervenant') || (g == 'stagiaires' && role() == 'benevole') || (g == 'admin' && acces('aide')); }
+    match /guides/{guide} {
+      allow get: if litGuide(guide);
+      allow write: if estAdmin();
+      match /pdf/{morceau} {
+        allow get: if litGuide(guide);
+        allow write: if estAdmin();
+      }
+    }
+
     match /{document=**} { allow read, write: if false; }
   }
 }
