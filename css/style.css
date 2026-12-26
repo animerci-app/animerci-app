@@ -266,3 +266,11 @@ input[type=password]::-ms-reveal,input[type=password]::-ms-clear{display:none}
 .bulle-bas{display:flex;align-items:center;justify-content:space-between;gap:10px;font-weight:700;font-size:14px}
 .bulle-passer{background:none;border:0;text-decoration:underline;color:var(--prune);font:inherit;min-height:44px}
 .bulle-nouv{display:inline-block;background:var(--prune);color:#fff;border-radius:99px;padding:1px 10px;font-size:12px;font-weight:800;margin-bottom:4px}
+
+/* v1.39.0 : planning des activités régulières */
+.cal .jour-n{font:inherit;font-size:13px;font-weight:800;color:var(--gris);background:none;border:0;padding:0 2px;align-self:flex-start;cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+.ev.possible,.possible-l{background:#fff!important;border:1px dashed currentColor!important}
+@media (max-width:640px){.cal .jour-n{font-size:15px;min-width:28px;min-height:28px}}
+.cal .ev:not(.t){display:flex;gap:3px;align-items:center}.cal .ev span{overflow:hidden;text-overflow:ellipsis;min-width:0;flex:1}.cal .ev i{font-style:normal;font-weight:800;flex:none;background:#fff;border-radius:99px;padding:0 5px}
+@media (max-width:640px){.cal .ev i,.cal .ev span{display:none}}
+.aide-img{display:block;width:100%;max-width:640px;margin:10px 0 0;padding:0;border:1px solid var(--ligne);border-radius:10px;overflow:hidden;background:#fff;cursor:zoom-in;min-height:60px}.aide-img img{display:block;width:100%;height:auto}.aide-img span{color:var(--gris);font-size:13px}
