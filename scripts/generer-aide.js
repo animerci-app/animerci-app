@@ -80,4 +80,4 @@ for (const [k, [md, nom]] of Object.entries(sources)) {
   guides[k] = { articles, pdf: fs.readFileSync(path.join(dossierPdf, `AniMerci-mode-emploi-${nom}.pdf`)).toString('base64') };
   console.log(`${nom} : ${articles.length} articles`);
 }
-fs.writeFileSync(sortie, JSON.stringify({ format: 'animerci-guides', version: '1.35.0', guides }));
+fs.writeFileSync(sortie, JSON.stringify({ format: 'animerci-guides', version: '1.37.0', guides }));
