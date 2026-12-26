@@ -55,6 +55,7 @@ function backendDemo() {
     async signInDemo(role) {
       const base = comptes[role], enregistre = (data.users || []).find(u => u.id === base.uid);
       user = enregistre ? { ...base, acces: enregistre.acces || base.acces || {}, accesFin: Number(enregistre.accesFin) || 0, accesJusqu: enregistre.accesJusqu || '' } : base;
+      if (enregistre && enregistre.inactif) user = { ...base, role: null, inactif: true };
       authCb(user);
     },
     async signIn() { throw new Error('Le mode démonstration n\'a pas de compte : utilisez les boutons de démonstration.'); },
@@ -115,6 +116,7 @@ function backendFirebase() {
           const snap = await fb.getDoc(fb.doc(db, 'users', u.uid));
           if (!snap.exists()) return authCb({ uid: u.uid, email: u.email, nom: u.email, role: null });
           const d = snap.data();
+          if (d.inactif === true) return authCb({ uid: u.uid, email: u.email, nom: d.nom || u.email, role: null, inactif: true });
           authCb({ uid: u.uid, email: u.email, nom: d.nom || u.email, role: d.role || null, activites: d.activites || [], partenaireId: d.partenaireId || '', partenaireNom: d.partenaireNom || '', acces: d.acces || {}, accesFin: Number(d.accesFin) || 0, accesJusqu: d.accesJusqu || '' });
         } catch (e) { authCb({ uid: u.uid, email: u.email, nom: u.email, role: null, erreur: e.message }); }
       });

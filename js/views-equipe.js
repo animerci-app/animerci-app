@@ -8,13 +8,13 @@ const CLS = { admin: 'p-bleu', intervenant: 'p-rose', benevole: 'p-warn', parten
 
 export function equipe() {
   if (!pret('users')) return chargement('Équipe');
-  const rows = [...S.cache.users].sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'));
+  const rows = [...S.cache.users].sort((a, b) => (!!a.inactif - !!b.inactif) || (a.nom || '').localeCompare(b.nom || '', 'fr'));
   const liste = rows.length ? rows.map(u => {
     const acts = (u.activites || []).map(id => (S.cache.activites.find(a => a.id === id) || {}).nom).filter(Boolean);
     return `<button class="cand" data-action="equipe-form" data-id="${esc(u.id)}">
       <span class="av">${esc(initiales(u.nom || u.email))}</span>
       <span style="flex:1"><b>${esc(u.nom || u.email)}</b>${u.id === S.user.uid ? ' <span class="sub">(vous)</span>' : ''}
-      <span class="why"><span class="pill ${CLS[u.role] || 'p-warn'}">${ROLES[u.role] || 'Sans rôle'}</span>
+      <span class="why">${u.inactif ? '<span class="pill p-warn"><b>Désactivé</b></span>' : ''}<span class="pill ${CLS[u.role] || 'p-warn'}">${ROLES[u.role] || 'Sans rôle'}</span>
       ${u.email ? `<span class="pill p-rose">${esc(u.email)}</span>` : ''}
       ${acts.map(n => `<span class="pill p-bleu">${esc(n)}</span>`).join('')}${L.resumeAcces(u, aujourdhui()).map(t => `<span class="pill p-warn">${esc(t)}</span>`).join('')}</span></span></button>`;
   }).join('') : '<div class="empty"><b>Aucun accès créé</b>Ajoutez la première personne avec le bouton en haut.</div>';
@@ -47,9 +47,10 @@ function formulaire(id) {
       <div class="field" style="max-width:240px;margin-top:8px"><label for="ea-fin">Jusqu'au <small class="sub">(facultatif)</small></label><input id="ea-fin" type="date" value="${esc(u.accesJusqu || '')}"></div>
       <p class="sub" style="margin:4px 0 0">Sans date, l'accès dure tant que la case est cochée. Avec une date, il s'arrête tout seul après ce jour. Vous pouvez décocher à tout moment. Une personne déjà connectée voit le changement à sa prochaine ouverture de l'application. Intervenant·es : la saisie des inscriptions n'est pas proposée (elles ne renseignent que la présence ou l'absence). « Résidence » permet à l'administratrice de déléguer temporairement l'accès à ce menu, par exemple en cas d'urgence, sans jamais avoir à partager son propre compte. Le menu Aide (son propre guide : Équipe pour un·e intervenant·e, Stagiaires pour un ou une bénévole) reste toujours accessible, sans case à cocher ; « Guide Administratrice » donne accès, en plus, à votre guide complet.</p></div>
     ${id ? '' : `<p class="sub">${MODE_REEL ? 'Un e-mail est envoyé à cette adresse pour que la personne choisisse son mot de passe.' : 'Mode démonstration : aucun e-mail n\'est envoyé.'}</p>`}
+    ${id && u.inactif ? '<p class="sub"><b>Compte désactivé :</b> cette personne ne voit rien. « Réactiver » lui rend son rôle et ses activités.</p>' : ''}
     ${moi ? '<p class="sub">Vous ne pouvez pas modifier votre propre rôle (protection contre le verrouillage).</p>' : ''}
     <div class="quick" style="margin-top:14px"><button class="btn" id="saveEq">Enregistrer</button><button class="btn ghost" data-action="close">Annuler</button>
-    ${id && !moi ? `<button class="btn ghost" id="mdpEq" style="margin-left:auto">Renvoyer le lien de mot de passe</button><button class="btn ghost" id="delEq">Retirer l'accès</button>` : ''}</div>`);
+    ${id && !moi ? `<button class="btn ghost" id="mdpEq" style="margin-left:auto">Renvoyer le lien de mot de passe</button><button class="btn ghost" id="actEq">${u.inactif ? 'Réactiver' : 'Désactiver'}</button><button class="btn ghost" id="delEq">Retirer définitivement</button>` : ''}</div>`);
   const maj = () => { $('#blocActs').style.display = $('#e3').value === 'intervenant' ? 'block' : 'none'; $('#blocPart').style.display = $('#e3').value === 'partenaire' ? 'block' : 'none';
     const r = $('#e3').value; $('#blocAcces').style.display = r === 'intervenant' || r === 'benevole' ? 'block' : 'none'; $('#ea-inscr-l').style.display = r === 'benevole' ? '' : 'none'; };
   $('#e3').onchange = maj; maj();
@@ -71,7 +72,8 @@ function formulaire(id) {
       } else {
         const email = $('#e2').value.trim().toLowerCase();
         if (!/^\S+@\S+\.\S+$/.test(email)) { btn.disabled = false; return toast('Adresse e-mail invalide.'); }
-        if (S.cache.users.some(x => (x.email || '').toLowerCase() === email)) { btn.disabled = false; return toast('Cette adresse a déjà un accès.'); }
+        const deja = S.cache.users.find(x => (x.email || '').toLowerCase() === email);
+        if (deja) { btn.disabled = false; return toast(deja.inactif ? 'Ce compte est désactivé : ouvrez sa fiche et « Réactiver ».' : 'Cette adresse a déjà un accès.'); }
         const uid = await store.creerCompte(email);
         await sauver('users', { id: uid, nom, email, role, activites, partenaireId, partenaireNom, ...acces }, MODE_REEL ? 'Accès créé : un e-mail a été envoyé' : 'Accès créé (démonstration)');
       }
@@ -83,7 +85,12 @@ function formulaire(id) {
   };
   if (id && !moi) {
     $('#mdpEq').onclick = async () => { try { await store.resetMdp(u.email); toast('Lien envoyé à ' + u.email); } catch (e) { toast('Envoi impossible : ' + e.message); } };
-    $('#delEq').onclick = () => confirmer('Retirer l\'accès de ' + (u.nom || u.email) + ' ?', 'La personne ne verra plus rien dans l\'application. Son compte de connexion reste dans Firebase (à supprimer là-bas si besoin).', 'Retirer', async () => { await store.remove('users', id); toast('Accès retiré'); });
+    $('#actEq').onclick = () => {
+      const nom = u.nom || u.email;
+      if (u.inactif) return void sauver('users', { id, inactif: false }, 'Compte réactivé').then(closeModal);
+      confirmer('Désactiver ' + nom + ' ?', 'La personne ne verra plus rien. Son rôle et ses activités sont conservés ; les accès provisoires sont décochés. Vous pourrez la réactiver à tout moment.', 'Désactiver', async () => { await sauver('users', { id, inactif: true, ...L.champsAcces({}, '') }, 'Compte désactivé'); });
+    };
+    $('#delEq').onclick = () => confirmer('Retirer définitivement ' + (u.nom || u.email) + ' de l\'équipe ?', 'Sa fiche sera effacée (rôle, activités rattachées, accès) et ne pourra pas être récupérée. Si cette personne peut revenir, choisissez plutôt « Désactiver ». Son compte de connexion reste dans Firebase (à supprimer là-bas si besoin).', 'Retirer définitivement', async () => { await store.remove('users', id); toast('Accès retiré'); }, { alerte: true });
   }
 }
 

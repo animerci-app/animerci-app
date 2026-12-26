@@ -250,7 +250,7 @@ async function empForm(id, pre = {}) {
   const valeur = e.emprunteurType === 'contact' ? 'c:' + e.emprunteurId : e.emprunteurType === 'personne' ? 's:' + e.emprunteurId : e.emprunteurType === 'equipe' ? (e.emprunteurId === (S.user && S.user.uid) ? 'me' : 'u:' + e.emprunteurId) : '';
   const items = () => [{ id: 'me', nom: S.user.nom, prenom: '', label: `Moi-même (${S.user.nom})`, sous: 'Équipe', champs: [S.user.nom, 'moi'], dates: [] },
     ...(admin ? [...S.cache.contacts.map(c => ({ ...itemContact(c), id: 'c:' + c.id, sous: [c.categorie, c.service, c.precision].filter(Boolean).join(' · ') })),
-      ...S.cache.users.filter(u => u.id !== S.user.uid).map(u => ({ id: 'u:' + u.id, nom: u.nom || u.email, prenom: '', label: u.nom || u.email, sous: u.role === 'partenaire' ? 'Compte partenaire' : 'Équipe', champs: [u.nom, u.email], dates: [] })),
+      ...S.cache.users.filter(u => u.id !== S.user.uid && !u.inactif).map(u => ({ id: 'u:' + u.id, nom: u.nom || u.email, prenom: '', label: u.nom || u.email, sous: u.role === 'partenaire' ? 'Compte partenaire' : 'Équipe', champs: [u.nom, u.email], dates: [] })),
       ...S.cache.seniors.map(s => ({ ...itemPersonne(s), id: 's:' + s.id, sous: ['Personne', itemPersonne(s).sous].filter(Boolean).join(' · ') }))] : [])];
   modal(`<h2>${id ? (e.rendu ? 'Emprunt rendu' : 'Modifier l\'emprunt') : 'Nouvel emprunt'}</h2>
   <div class="field"><label for="m1">Matériel emprunté</label><select id="m1" ${e.rendu ? 'disabled' : ''}><option value="">(choisir)</option>${articles.map(m => `<option value="${esc(m.id)}" ${m.id === e.materielId ? 'selected' : ''}>${esc((m.type === 'caisse' ? 'Caisse n° ' + m.numero + ' — ' : '') + m.nom)}</option>`).join('')}</select>

@@ -144,6 +144,7 @@ function apresConnexion() {
   });
 }
 function ecranSansRole() {
+  if (S.user.inactif) return `<div class="login"><div class="card"><h1>Accès désactivé</h1><p>Votre compte (${esc(S.user.email)}) est désactivé pour le moment. Demandez à l'administratrice de le réactiver.</p><button class="btn" data-action="logout">Se déconnecter</button></div></div>`;
   return `<div class="login"><div class="card"><h1>Accès à activer</h1><p>Votre compte (${esc(S.user.email)}) est bien connecté, mais aucun rôle ne lui a encore été attribué. Demandez à l'administratrice de l'activer.</p>
   ${S.user.erreur ? `<div class="err">${esc(S.user.erreur)}</div>` : ''}<button class="btn" data-action="logout">Se déconnecter</button></div></div>`;
 }

@@ -58,10 +58,30 @@ export function modal(html) {
 }
 export function closeModal() { $('#layer').innerHTML = ''; }
 
-export function confirmer(titre, texte, labelOk, onOk) {
-  modal(`<h2>${esc(titre)}</h2><p>${esc(texte)}</p>
-    <div class="quick" style="margin-top:14px"><button class="btn" id="cfOk">${esc(labelOk)}</button><button class="btn ghost" data-action="close">Annuler</button></div>`);
+// Signal sonore d'alerte : deux notes descendantes, produites par l'appareil (aucun fichier à charger).
+function sonAlerte() {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext;
+    const ctx = new Ctx();
+    [[880, 0], [587, 0.22]].forEach(([freq, debut]) => {
+      const o = ctx.createOscillator(), g = ctx.createGain(), t = ctx.currentTime + debut;
+      o.type = 'triangle'; o.frequency.value = freq;
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.exponentialRampToValueAtTime(0.3, t + 0.02);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+      o.connect(g); g.connect(ctx.destination); o.start(t); o.stop(t + 0.2);
+    });
+    setTimeout(() => ctx.close(), 700);
+  } catch (e) { /* son indisponible : le message et l'icône suffisent */ }
+}
+
+const ICONE_ALERTE = '<div style="text-align:center;margin-bottom:8px"><svg width="72" height="64" viewBox="0 0 72 64" role="img" aria-label="Attention"><path d="M36 4 68 60H4Z" fill="#c62828" stroke="#c62828" stroke-width="6" stroke-linejoin="round"/><rect x="32" y="22" width="8" height="20" rx="4" fill="#fff"/><circle cx="36" cy="51" r="4.5" fill="#fff"/></svg><div style="color:#c62828;font-weight:700;letter-spacing:.08em">ATTENTION</div></div>';
+
+export function confirmer(titre, texte, labelOk, onOk, { alerte = false } = {}) {
+  modal(`${alerte ? ICONE_ALERTE : ''}<h2>${esc(titre)}</h2><p>${esc(texte)}</p>
+    <div class="quick" style="margin-top:14px"><button class="btn" id="cfOk"${alerte ? ' style="background:#c62828;border-color:#c62828"' : ''}>${esc(labelOk)}</button><button class="btn ghost" id="cfNon" data-action="close">Annuler</button></div>`);
   $('#cfOk').onclick = async () => { closeModal(); try { await onOk(); } catch (e) { toast('Erreur : ' + e.message); } };
+  if (alerte) { $('#cfNon').focus(); sonAlerte(); }
 }
 
 export function telecharger(nom, contenu, type = 'text/csv;charset=utf-8') {
