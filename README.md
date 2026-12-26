@@ -72,6 +72,7 @@ Depuis la 1.35.0, l'administratrice peut, en plus, cocher pour une personne pré
 ## Journal des versions
 | Version | Date | Changements |
 |---|---|---|
+| 1.39.3 | 26/12/2026 | Programme : « première (deuxième…) semaine du mois » limitée à cette semaine dans les dates à confirmer. Aucune nouvelle règle Firestore. |
 | 1.39.2 | 26/12/2026 | Programme à imprimer : limité à la période choisie (jour par jour, ou par mois au-delà de 31 jours) ; dates à confirmer à part. Aucune nouvelle règle Firestore. |
 | 1.39.1 | 26/12/2026 | Planning et cartes d'activités : nombre d'inscrits chargé sur le site réel. Aucune nouvelle règle Firestore. |
 | 1.39.0 | 26/12/2026 | **Planning complet** : activités régulières placées selon jour, horaire et fréquence ; première date pour les rythmes de 2 ou 3 semaines et mensuels (liste « À dater ») ; activités sans jour rappelées sous le mois ; nombre d'inscrits et détail d'une journée avec les noms (administratrice) ; accueil et affiche alimentés par les mêmes dates ; guides complétés (planning, inscriptions). Aucune nouvelle règle Firestore. |
