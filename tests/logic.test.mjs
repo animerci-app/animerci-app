@@ -683,6 +683,7 @@ t('lot E : besoins() selon les accès cochés', async () => {
   assert.ok(cles({ role: 'benevole', view: 'inscrire', acces: { inscriptions: true }, inscrActId: 'a1' }).includes('inscriptions|a1'));
   assert.ok(!cles({ role: 'benevole', view: 'inscrire', acces: {} }).includes('seniorsLite|all'), 'sans case : pas de liste restreinte');
   assert.ok(!cles({ role: 'intervenant', view: 'inscrire', acces: { inscriptions: true } }).includes('seniorsLite|all'), 'jamais pour une intervenante');
+  assert.ok(cles({ role: 'intervenant', accueilli: true, view: 'inscrire', acces: { inscriptions: true } }).includes('seniorsLite|all'), 'jeune adulte coché : liste restreinte');
   assert.ok(cles({ role: 'admin', view: 'accueils' }).includes('accueils|all'));
   assert.ok(cles({ role: 'admin', view: 'home' }).includes('accueils|ouverts'));
   assert.ok(!cles({ role: 'admin', view: 'home', decembre: false }).includes('contacts|all') && cles({ role: 'admin', view: 'home', decembre: true }).includes('contacts|all'));
