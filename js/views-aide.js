@@ -3,7 +3,7 @@
 // Contenu : les textes et les PDF ne sont PAS dans le code (dépôt public). Ils sont dans Firestore (collection « guides »), protégés par les règles selon le rôle.
 // L'administratrice les installe depuis cet écran avec le fichier « AniMerci-guides.json » (fabriqué par scripts/generer-aide.js, à ne jamais déposer sur GitHub).
 // Accès : l'administratrice voit les 3 guides. Un ou une intervenant·e voit toujours le guide Équipe ; un ou une bénévole voit toujours le guide Stagiaires (jamais les partenaires). L'administratrice peut, en plus, donner à une personne précise l'accès au guide Administratrice, depuis l'écran Équipe (case « Guide Administratrice ») — voir logic.js, accesActif.
-import { S, $, esc, render, aujourdhui, toast } from './ui.js';
+import { S, $, esc, render, aujourdhui, toast, modal } from './ui.js';
 import { store } from './store.js';
 import * as L from './logic.js';
 
@@ -50,6 +50,29 @@ function articlesFiltres(articles, q) {
   if (!n) return articles;
   return articles.filter(a => sansAccent(a.titre).includes(n) || sansAccent(texteBrut(a.html)).includes(n));
 }
+// Illustrations (v1.39.0) : rangées avec les morceaux du PDF (mêmes règles d'accès), lues seulement quand elles arrivent à l'écran.
+const vignettes = a => (a.images || []).map(n => `<button type="button" class="aide-img" data-img="${esc(n)}" aria-label="Agrandir l'illustration : ${esc(a.titre)}"><span>Chargement de l'illustration…</span></button>`).join('');
+const imagesLues = {};
+function lireImage(k, n) {
+  const cle = `${S.user.uid}/${k}/${n}`;
+  if (!imagesLues[cle]) { imagesLues[cle] = store.lireDoc(`guides/${k}/pdf`, 'img-' + n).then(d => (d && /^data:image\//.test(d.data) ? d.data : '')); imagesLues[cle].catch(() => { delete imagesLues[cle]; }); }
+  return imagesLues[cle];
+}
+let guetteur = null;
+function chargerImages() {
+  if (guetteur) guetteur.disconnect();
+  const k = guideCourant();
+  const remplir = async b => {
+    let src = ''; try { src = await lireImage(k, b.dataset.img); } catch (e) { console.error(e); }
+    if (!src) { b.innerHTML = '<span>Illustration indisponible</span>'; return; }
+    const i = document.createElement('img'); i.src = src; i.alt = ''; b.replaceChildren(i);
+    b.onclick = () => modal(`<img src="${esc(src)}" alt="Illustration agrandie" style="width:100%;height:auto"><div class="quick" style="margin-top:12px"><button class="btn ghost" data-action="close">Fermer</button></div>`);
+  };
+  const tous = document.querySelectorAll('.aide-img[data-img]');
+  if (!('IntersectionObserver' in window)) return tous.forEach(remplir);
+  guetteur = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { guetteur.unobserve(e.target); remplir(e.target); } }), { rootMargin: '300px' });
+  tous.forEach(b => guetteur.observe(b));
+}
 function sommaireEtContenu(articles, q) {
   const arts = articlesFiltres(articles, q);
   if (!arts.length) return '<div class="empty"><b>Aucun résultat</b>Essayez un autre mot, ou un mot plus court.</div>';
@@ -57,7 +80,7 @@ function sommaireEtContenu(articles, q) {
   const som = `<nav class="aide-som" aria-label="Sommaire">${groupes.map(g => `<div class="aide-som-groupe"><b>${esc(libelleGroupe(g))}</b>
     <ul>${arts.filter(a => a.groupe === g).map(a => `<li><a href="#art-${esc(a.id)}">${esc(a.titre)}</a></li>`).join('')}</ul></div>`).join('')}</nav>`;
   const corps = `<div class="aide-corps">${groupes.map(g => `<h2>${esc(libelleGroupe(g))}</h2>
-    ${arts.filter(a => a.groupe === g).map(a => `<div class="card" id="art-${esc(a.id)}" style="margin-bottom:12px"><h3 style="margin-top:0">${esc(a.titre)}</h3>${a.html}</div>`).join('')}`).join('')}</div>`;
+    ${arts.filter(a => a.groupe === g).map(a => `<div class="card" id="art-${esc(a.id)}" style="margin-bottom:12px"><h3 style="margin-top:0">${esc(a.titre)}</h3>${a.html}${vignettes(a)}</div>`).join('')}`).join('')}</div>`;
   return som + corps;
 }
 
@@ -79,7 +102,7 @@ export function aide() {
   if (!doc) return `${entete}${barre}<div class="empty"><b>${doc === false ? 'Lecture impossible' : 'Guide pas encore installé'}</b>${doc === false ? 'Vérifiez la connexion ; les règles Firestore doivent aussi être à jour.' : S.user.role === 'admin' ? 'Utilisez le bouton ci-dessous.' : 'L\'administratrice doit d\'abord l\'installer.'}</div>${installer}`;
   return `${entete}${barre}
     <div class="card" style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
-      <span class="sub" style="margin:0">Guide <b>${esc(guide.label)}</b> — version illustrée de captures d'écran, à télécharger ou imprimer :</span>
+      <span class="sub" style="margin:0">Guide <b>${esc(guide.label)}</b> — illustré ci-dessous (touchez une image pour l\'agrandir) ; aussi en PDF :</span>
       <button class="btn ghost" data-action="aide-pdf">⭳ Télécharger le PDF — ${esc(guide.label)}</button>
     </div>
     <input class="search" id="rechAide" type="search" placeholder="Chercher dans l'aide…" aria-label="Chercher dans l'aide" value="${esc(S.rechAide || '')}">
@@ -97,6 +120,7 @@ async function installerGuides(fichier) {
       const g = paquet.guides[k], nb = Math.ceil(g.pdf.length / TAILLE_MORCEAU);
       for (let i = 0; i < nb; i++) await store.save(`guides/${k}/pdf`, { id: String(i), data: g.pdf.slice(i * TAILLE_MORCEAU, (i + 1) * TAILLE_MORCEAU) });
       // La fiche est écrite en dernier : elle n'annonce que des morceaux complets.
+      for (const [n, data] of Object.entries(g.images || {})) await store.save(`guides/${k}/pdf`, { id: 'img-' + n, data });
       await store.save('guides', { id: k, articles: g.articles, version: paquet.version, morceaux: nb, taille: g.pdf.length });
     }
     cache = {}; toast('Les 3 guides sont installés.'); render();
@@ -120,7 +144,8 @@ export function apresAide() {
   const f = $('#fichierGuides');
   if (f) f.onchange = () => { if (f.files[0]) installerGuides(f.files[0]); };
   const r = $('#rechAide');
-  if (r) r.oninput = () => { S.rechAide = r.value; const d = cache[guideCourant()]; if (d) $('#aideCorps').innerHTML = sommaireEtContenu(d.articles, S.rechAide); };
+  if (r) r.oninput = () => { S.rechAide = r.value; const d = cache[guideCourant()]; if (d) { $('#aideCorps').innerHTML = sommaireEtContenu(d.articles, S.rechAide); chargerImages(); } };
+  chargerImages();
 }
 
 export const actions = { 'aide-tab': el => { S.ongletAide = el.dataset.v; S.rechAide = ''; render(); }, 'aide-pdf': telechargerPdf };

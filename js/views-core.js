@@ -45,7 +45,7 @@ export function accueil() {
   const attente = S.cache.inscriptions.filter(i => i.statut === 'attente').length;
   const aValider = S.cache.seances.filter(s => !s.valide).length;
   const retard = S.cache.taches.filter(t => !t.done && t.echeance && t.echeance < auj);
-  const prochaines = S.cache.activites.filter(a => a.date && a.date >= auj).sort((a, b) => a.date.localeCompare(b.date)).slice(0, 4);
+  const prochaines = agenda(auj, ajouterJours(auj, 45)).slice(0, 4);
   const taches = S.cache.taches.filter(t => !t.done).sort((a, b) => (a.echeance || '9').localeCompare(b.echeance || '9')).slice(0, 5);
   const sansFiche = S.cache.activites.filter(a => a.type === 'sortie' && a.date >= auj).reduce((n, a) => {
     const ins = S.cache.inscriptions.filter(i => i.activiteId === a.id && ['inscrit', 'invite'].includes(i.statut));
@@ -57,7 +57,7 @@ export function accueil() {
   ${alerteLectures()}${rappelSauvegarde()}
   <div class="grid tiles">
     <button class="tile ${attente ? 'alert' : ''}" data-action="nav" data-v="activites"><span class="n">${attente}</span><span class="l">Personnes en attente d'une place</span></button>
-    <button class="tile" data-action="nav" data-v="activites"><span class="n">${S.cache.activites.filter(a => a.date >= auj && a.date <= sem).length}</span><span class="l">Activités dans les 7 jours</span></button>
+    <button class="tile" data-action="nav" data-v="activites"><span class="n">${new Set(agenda(auj, sem).map(x => x.a.id)).size}</span><span class="l">Activités dans les 7 jours</span></button>
     <button class="tile ${aValider ? 'alert' : ''}" data-action="nav" data-v="activites"><span class="n">${aValider}</span><span class="l">Appels à valider</span></button>
     <button class="tile ${retard.length ? 'alert' : ''}" data-action="nav" data-v="taches"><span class="n">${retard.length}</span><span class="l">Tâches en retard</span></button>
   </div>
@@ -69,10 +69,10 @@ export function accueil() {
     <button class="btn sec" data-action="nav" data-v="planning">Planning et affiche</button>
     <button class="btn sec" data-action="nav" data-v="bilans">Bilans</button></div></div>
   <div class="cols">
-    <div class="card"><h2>À venir</h2>${prochaines.length ? prochaines.map(a => `
+    <div class="card"><h2>À venir</h2>${prochaines.length ? prochaines.map(({ a, iso }) => `
       <button class="row" style="width:100%;background:none;border:0;border-top:1px solid var(--ligne);text-align:left" data-action="open-act" data-id="${a.id}">
-        <div class="date"><span>${JOURS[new Date(a.date + 'T12:00:00').getDay()]}</span><em>${a.date.slice(8)}</em></div>
-        <div class="grow"><b>${esc(a.nom)}</b><small>${esc(a.lieu || '')}</small></div></button>`).join('') : '<div class="empty"><b>Rien de prévu</b>Ajoutez une activité avec une date.</div>'}</div>
+        <div class="date"><span>${JOURS[new Date(iso + 'T12:00:00').getDay()]}</span><em>${iso.slice(8)}</em></div>
+        <div class="grow"><b>${esc(a.nom)}</b><small>${esc([L.heureDe(a), a.lieu].filter(Boolean).join(' · '))}</small></div></button>`).join('') : '<div class="empty"><b>Rien de prévu</b>Ajoutez une activité avec une date.</div>'}</div>
     <div class="card"><h2>À ne pas oublier</h2>
       ${sansFiche ? `<div class="row"><span class="pill p-bleu">Sortie</span><div class="grow"><b>${sansFiche} fiche${sansFiche > 1 ? 's' : ''} de sortie à compléter</b></div></div>` : ''}
       ${taches.length ? taches.map(t => `<div class="row"><span class="pill ${t.echeance && t.echeance < auj ? 'p-crit' : 'p-rose'}">${t.echeance ? L.fmtDate(t.echeance).slice(0, 5) : '—'}</span><div class="grow"><b>${esc(t.titre)}</b><small>${esc(t.cat || '')}</small></div></div>`).join('') : '<div class="empty"><b>Tout est à jour</b></div>'}
@@ -296,12 +296,33 @@ async function tacheDone(el) {
 }
 
 /* ============ PLANNING ============ */
+const estAdmin = () => S.user.role === 'admin';
+const inscritsDe = id => S.cache.inscriptions.filter(i => i.activiteId === id && ['inscrit', 'invite'].includes(i.statut));
+const enAttente = id => S.cache.inscriptions.filter(i => i.activiteId === id && i.statut === 'attente');
 function evenementsDuJour(iso) {
-  const ev = [];
-  S.cache.activites.filter(a => a.date === iso).forEach(a => ev.push({ txt: a.nom, cls: classeCat(a.cat), id: a.id }));
-  S.cache.seances.filter(s => s.date === iso).forEach(s => { const a = actDe(s.activiteId); if (a && a.date !== iso) ev.push({ txt: a.nom, cls: classeCat(a.cat), id: a.id }); });
+  const ev = [], vus = new Set();
+  const ajouter = (a, possible) => { vus.add(a.id); const n = estAdmin() ? inscritsDe(a.id).length : 0; ev.push({ txt: [L.heureDe(a), a.nom].filter(Boolean).join(' '), n, cls: classeCat(a.cat) + (possible ? ' possible' : ''), id: a.id, h: L.heureDe(a).split('h').map(x => String(x).padStart(2, '0')).join('') || '99', possible }); };
+  S.cache.activites.forEach(a => { const o = L.occurrence(a, iso); if (o) ajouter(a, o === 'possible'); });
+  S.cache.seances.filter(s => s.date === iso).forEach(s => { const a = actDe(s.activiteId); if (a && !vus.has(a.id)) ajouter(a, false); });
+  ev.sort((x, y) => x.h.localeCompare(y.h) || x.txt.localeCompare(y.txt, 'fr'));
   S.cache.taches.filter(t => t.echeance === iso && !t.done).forEach(t => ev.push({ txt: t.titre, cls: 't' }));
   return ev;
+}
+// Activités certaines entre deux dates, une ligne par jour (accueil, affiche)
+export function agenda(du, au) {
+  const out = [];
+  for (let iso = du; iso <= au; iso = ajouterJours(iso, 1)) out.push(...S.cache.activites.filter(a => L.occurrence(a, iso) === 'sur').map(a => ({ iso, a, h: L.heureDe(a).split('h').map(x => String(x).padStart(2, '0')).join('') })).sort((x, y) => x.h.localeCompare(y.h)));
+  return out;
+}
+// Le détail d'une journée : qui est inscrit à quoi (noms réservés à l'administratrice)
+function jourPlan(el) {
+  const iso = el.dataset.v, liste = evenementsDuJour(iso).filter(e => e.id);
+  const noms = l => l.map(i => esc(i.seniorNom)).sort((x, y) => x.localeCompare(y, 'fr')).join(', ');
+  modal(`<h2>${esc(dateLongue(iso))}</h2><div class="feuille">${liste.length ? liste.map(e => { const r = estAdmin() ? inscritsDe(e.id) : [], at = estAdmin() ? enAttente(e.id) : [];
+    return `<div class="row"><div class="grow"><b>${esc(e.txt)}${e.n ? ` · ${e.n} inscrit·e${e.n > 1 ? 's' : ''}` : ''}</b>${e.possible ? ' <span class="pill p-warn">date à préciser</span>' : ''}${estAdmin() ? `<small>${r.length ? noms(r) : 'Personne n\'est encore inscrit·e'}${at.length ? `<br>En attente : ${noms(at)}` : ''}</small>` : ''}</div><button class="btn sec sm noprint" data-ouvrir="${esc(e.id)}">Ouvrir</button></div>`; }).join('') : '<div class="empty"><b>Aucune activité ce jour-là</b></div>'}</div>
+  <div class="quick noprint" style="margin-top:14px"><button class="btn" id="jp-imp">Imprimer</button><button class="btn ghost" data-action="close">Fermer</button></div>`);
+  $('#jp-imp').onclick = () => window.print();
+  document.querySelectorAll('[data-ouvrir]').forEach(b => { b.onclick = () => { closeModal(); go('activite', { actId: b.dataset.ouvrir }); }; });
 }
 export function classeCat(cat) { return ({ 'Créatif': 'c1', 'Mémoire': 'c2', 'Culture': 'c3', 'Bien-être': 'c4', 'Événement': 'c5', 'Sortie': 'c1' })[cat] || 'c2'; }
 // Grille d'un mois (a : année, m : mois de 0 à 11)
@@ -310,9 +331,12 @@ function grilleMois(a, m, auj) {
   let cells = ['Lun', 'Mar', 'Mer', 'Jeu', 'Ven', 'Sam', 'Dim'].map(n => `<div class="h">${n}</div>`).join('') + '<div class="d off"></div>'.repeat(decal);
   for (let d = 1; d <= nb; d++) {
     const iso = `${a}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
-    cells += `<div class="d ${iso === auj ? 'today' : ''}"><b>${d}</b>${evenementsDuJour(iso).map(e => `<button class="ev ${e.cls}" ${e.id ? `data-action="open-act" data-id="${e.id}"` : ''} title="${esc(e.txt)}">${esc(e.txt)}</button>`).join('')}</div>`;
+    cells += `<div class="d ${iso === auj ? 'today' : ''}"><button class="jour-n" data-action="jour-plan" data-v="${iso}" aria-label="Voir le ${d} ${MOIS[m]} et les inscrits">${d}</button>${evenementsDuJour(iso).map(e => `<button class="ev ${e.cls}" ${e.id ? `data-action="open-act" data-id="${e.id}"` : ''} title="${esc(e.txt)}${e.n ? ` : ${e.n} inscrit·e·s` : ''}"><span>${esc(e.txt)}</span>${e.n ? `<i>${e.n}</i>` : ''}</button>`).join('')}</div>`;
   }
-  return `<div class="cal-mois">${S.nbMois > 1 ? `<h3 style="margin:0 0 8px;font-size:22px">${MOIS[m]} ${a}</h3>` : ''}<div class="cal">${cells}</div></div>`;
+  const reste = L.sansJourDansLeMois(S.cache.activites, a, m);
+  const dater = S.cache.activites.filter(L.aDater);
+  const puce = x => `<button class="chip" data-action="open-act" data-id="${esc(x.id)}">${esc(x.nom)}${x.jour ? ` <small>· ${esc(x.jour)}</small>` : ''}${estAdmin() && inscritsDe(x.id).length ? ` <b>· ${inscritsDe(x.id).length}</b>` : ''}</button>`;
+  return `<div class="cal-mois">${S.nbMois > 1 ? `<h3 style="margin:0 0 8px;font-size:22px">${MOIS[m]} ${a}</h3>` : ''}<div class="cal">${cells}</div>${reste.length ? `<p class="sub" style="margin:10px 0 4px">En ${MOIS[m]} aussi, jour à préciser</p><div class="chips">${reste.map(puce).join('')}</div>` : ''}${estAdmin() && dater.length && a === S.moisPlan.a && m === S.moisPlan.m ? `<p class="sub noprint" style="margin:12px 0 4px"><b>À dater (${dater.length})</b> : ouvrez l'activité, « Modifier », puis saisissez sa première date.</p><div class="chips noprint">${dater.map(puce).join('')}</div>` : ''}</div>`;
 }
 export function planning() {
   if (!S.moisPlan) { const d = new Date(); S.moisPlan = { a: d.getFullYear(), m: d.getMonth() }; }
@@ -328,7 +352,7 @@ export function planning() {
     <div class="quick" style="justify-content:space-between;align-items:center;margin-bottom:12px">
     <button class="btn sec sm" data-action="mois" data-v="-1" aria-label="Période précédente">← Précédent</button><h2 style="margin:0;text-align:center">${titre}</h2><button class="btn sec sm" data-action="mois" data-v="1" aria-label="Période suivante">Suivant →</button></div>
     ${grilles}
-    <div class="legend"><span class="pill c1">Créatif et sorties</span><span class="pill c2">Mémoire</span><span class="pill c3">Culture</span><span class="pill c4">Bien-être</span><span class="pill c5">Événement</span><span class="pill p-rose">Tâche (pointillés)</span></div></div>`;
+    <div class="legend"><span class="pill c1">Créatif et sorties</span><span class="pill c2">Mémoire</span><span class="pill c3">Culture</span><span class="pill c4">Bien-être</span><span class="pill c5">Événement</span><span class="pill p-rose">Tâche</span><span class="pill possible-l">Contour en tirets : date à préciser</span>${estAdmin() ? '<span class="sub">Le chiffre après le nom : personnes inscrites. Touchez un jour pour voir les noms.</span>' : ''}</div></div>`;
 }
 // Programme d'une période : activités datées par mois, puis activités régulières ; à imprimer ou à copier
 function programmeTexte(du, au) {
@@ -374,8 +398,8 @@ function preparerAnnee() {
 }
 function affiche() {
   const debut = aujourdhui(), fin = ajouterJours(debut, 7);
-  const items = S.cache.activites.filter(a => a.date >= debut && a.date <= fin).sort((a, b) => a.date.localeCompare(b.date));
-  const lignes = items.map(a => `${dateLongue(a.date)} · ${a.jour ? a.jour.split('·').pop().trim() + ' · ' : ''}${a.nom}${a.lieu ? ' (' + a.lieu + ')' : ''}`);
+  const items = agenda(debut, fin);
+  const lignes = items.map(({ a, iso }) => `${dateLongue(iso)} · ${a.jour ? a.jour.split('·').pop().trim() + ' · ' : ''}${a.nom}${a.lieu ? ' (' + a.lieu + ')' : ''}`);
   modal(`<h2>Affiche de la semaine</h2>
   <div class="poster"><h3>Cette semaine avec vous</h3><div class="sub">${esc(P('affiche.lieu') || P('nomService'))}</div>
   ${lignes.length ? `<ul>${lignes.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : '<p>Aucune activité datée dans les 7 prochains jours.</p>'}
@@ -456,6 +480,7 @@ export const actions = {
   'filtre-statut-tache': el => { S.filtreStatutTache = el.dataset.v; render(); },
   // « Précédent » et « Suivant » avancent d'autant de mois que ceux affichés (1, 2 ou 3)
   mois: el => { const d = new Date(S.moisPlan.a, S.moisPlan.m + Number(el.dataset.v) * (S.nbMois || 1), 1); S.moisPlan = { a: d.getFullYear(), m: d.getMonth() }; render(); },
+  'jour-plan': el => jourPlan(el),
   'nb-mois': el => { S.nbMois = Number(el.dataset.v) || 1; render(); },
   programme: () => programme(),
   affiche: () => affiche(),

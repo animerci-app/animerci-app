@@ -31,7 +31,7 @@ function carteActivite(a, admin) {
   const cp = admin ? (S.compteurs[a.id] || { r: 0, att: 0 }) : null, enCours = admin && !S.compteurs[a.id];
   const r = cp ? cp.r : retenusDe(a.id).length, att = cp ? cp.att : inscriptionsDe(a.id).filter(i => i.statut === 'attente').length, full = r >= a.cap, pct = Math.min(100, Math.round(r / a.cap * 100));
   return `<button class="act" data-action="open-act" data-id="${a.id}">
-    <div style="display:flex;gap:12px;align-items:center"><span class="cat ${classeCat(a.cat)}">${esc((a.cat || '?')[0])}</span><div><h3>${esc(a.nom)}</h3><div class="meta">${esc(a.jour || '')}${a.date ? ' · ' + L.fmtDate(a.date) : ''}${a.frequence ? `<br>${esc(a.frequence)}` : ''}</div>${quiActivite(a)}</div></div>
+    <div style="display:flex;gap:12px;align-items:center"><span class="cat ${classeCat(a.cat)}">${esc((a.cat || '?')[0])}</span><div><h3>${esc(a.nom)}</h3><div class="meta">${esc(a.jour || '')}${L.prochaineDate(a, aujourdhui()) ? ' · ' + L.fmtDate(L.prochaineDate(a, aujourdhui())) : ''}${a.frequence ? `<br>${esc(a.frequence)}` : ''}</div>${quiActivite(a)}</div></div>
     <div class="bar ${full ? 'full' : ''}"><i style="width:${pct}%"></i></div>
     <div style="display:flex;justify-content:space-between;align-items:center"><span><b>${enCours ? '…' : r}</b> / ${a.cap} places</span>
     ${enCours ? '' : att ? `<span class="pill p-warn">${att} en attente</span>` : full ? '<span class="pill p-crit">Complet</span>' : `<span class="pill p-ok">${a.cap - r} libres</span>`}</div></button>`;
@@ -72,7 +72,7 @@ function actForm(id, modele) {
   <div class="field"><label for="g1">Nom</label><input id="g1" value="${esc(a.nom || '')}"></div>
   <div class="two"><div class="field"><label for="g2">Catégorie</label><input id="g2" list="catl" value="${esc(a.cat || '')}"><datalist id="catl">${P('listes.categories').map(c => `<option value="${c}">`).join('')}</datalist></div>
   <div class="field"><label for="g3">Type</label><select id="g3">${[['activite', 'Activité régulière'], ['sortie', 'Sortie ou voyage (avec fiches de sortie)'], ['evenement', 'Événement']].map(([k, l]) => `<option value="${k}" ${a.type === k ? 'selected' : ''}>${l}</option>`).join('')}</select></div></div>
-  <div class="two"><div class="field"><label for="g4">Prochaine date</label><input id="g4" type="date" value="${esc(a.date || '')}"></div>
+  <div class="two"><div class="field"><label for="g4">Prochaine date <small class="sub">(à saisir une fois pour « toutes les 2 ou 3 semaines » et « 1 fois par mois »)</small></label><input id="g4" type="date" value="${esc(a.date || '')}"></div>
   <div class="field"><label for="g5">Jour et horaire</label><input id="g5" value="${esc(a.jour || '')}" placeholder="Mardis · 10h"></div></div>
   <div class="field"><label for="g12">Fréquence <small class="sub">(facultatif : choisissez ou écrivez, ex. « Toutes les semaines, hors vacances scolaires »)</small></label><input id="g12" list="frql" value="${esc(a.frequence || '')}" autocomplete="off"><datalist id="frql">${L.FREQUENCES_ACTIVITE.map(f => `<option value="${f}">`).join('')}</datalist></div>
   <div class="two"><div class="field"><label for="g6">Lieu</label><input id="g6" value="${esc(a.lieu || '')}"></div>
@@ -94,6 +94,9 @@ function actForm(id, modele) {
   $('#saveAct').onclick = async () => {
     const nom = $('#g1').value.trim(); if (!nom) return toast('Donnez un nom à l\'activité.');
     const cap = Math.max(1, Number($('#g7').value) || 1);
+    // La première date d'un rythme « 2 ou 3 semaines » ou mensuel doit tomber le jour annoncé
+    const brouillon = { type: $('#g3').value, jour: $('#g5').value, frequence: $('#g12').value, date: $('#g4').value }, ry = L.rythme(brouillon), jc = L.jourCite(brouillon);
+    if (ry && (ry.mensuel || ry.semaines > 1) && brouillon.date && jc >= 0 && L.rangJour(brouillon.date) !== jc) return toast(`La date choisie ne tombe pas un ${['lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi', 'dimanche'][jc]} : corrigez la date ou le jour.`);
     const ri = await lireChamp('g8', 'activiteIntervenant'); if (!ri) return;
     const rp = await lireChamp('g10', 'activitePartenaire'); if (!rp) return;
     const rb = await lireChamp('g11', 'activiteBenevole'); if (!rb) return;
@@ -128,7 +131,7 @@ export function activite() {
   if (!tabs.find(([k]) => k === S.tab)) S.tab = tabs[0][0];
   const corps = S.tab === 'inscriptions' ? tabInscriptions(a) : S.tab === 'seances' ? tabSeances(a) : tabFiches(a);
   return `<button class="back" data-action="nav" data-v="activites">← Toutes les activités</button>
-  <div class="top"><div><h1>${esc(a.nom)}</h1><p>${esc(a.jour || '')}${a.date ? ' · ' + esc(dateLongue(a.date)) : ''}${a.lieu ? ' · ' + esc(a.lieu) : ''}${a.frequence ? ' · ' + esc(a.frequence) : ''}</p>
+  <div class="top"><div><h1>${esc(a.nom)}</h1><p>${esc(a.jour || '')}${L.prochaineDate(a, aujourdhui()) ? ' · ' + esc(dateLongue(L.prochaineDate(a, aujourdhui()))) : ''}${a.lieu ? ' · ' + esc(a.lieu) : ''}${a.frequence ? ' · ' + esc(a.frequence) : ''}</p>
     ${a.interv || a.partenaire || a.benevole ? `<p class="sub">${[a.interv && 'Intervenant·e : ' + a.interv, a.partenaire && 'Partenaire : ' + a.partenaire, a.benevole && 'Bénévole : ' + a.benevole].filter(Boolean).map(esc).join(' · ')}</p>` : ''}</div>
     ${admin ? '<button class="btn sec" data-action="act-form" data-id="' + a.id + '">Modifier</button><button class="btn ghost" data-action="act-dupliquer" data-id="' + a.id + '">Dupliquer</button>' + (['evenement', 'sortie'].includes(a.type) ? '<button class="btn blue" data-action="jour-j">Fiche du jour J</button>' : '') : ''}</div>
   ${blocDetails(a)}
@@ -183,7 +186,7 @@ function tabInscriptions(a) {
     ${att && !rotation && r >= a.cap ? `<p class="note">${att} personne${att > 1 ? 's' : ''} en attente : quand une place se libère, l'outil vous propose de la redonner à la première de la liste.</p>` : ''}
   </div>`;
 }
-const quand = a => [a.date ? dateLongue(a.date) : '', a.jour ? a.jour.split('·').pop().trim() : ''].filter(Boolean).join(' · ');
+const quand = a => [L.prochaineDate(a, aujourdhui()) ? dateLongue(L.prochaineDate(a, aujourdhui())) : '', a.jour ? a.jour.split('·').pop().trim() : ''].filter(Boolean).join(' · ');
 const premiereAttente = tous => tous.filter(i => i.statut === 'attente').sort((x, y) => (x.dateDemande || '').localeCompare(y.dateDemande || ''))[0];
 // Une place est libre et des personnes attendent : proposition à la première (la plus ancienne demande)
 function placeLibre(a, tous, r) {

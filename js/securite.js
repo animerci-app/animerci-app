@@ -102,7 +102,7 @@ export const actions = {
   'corbeille-effacer': el => effacer(el.dataset.id),
   'corbeille-vider': () => viderCorbeille(),
   'emargement-activite': () => impression(S.cache.activites.filter(a => a.id === S.actId)),
-  'emargement-semaines': () => { const auj = aujourdhui(), fin = ajouterJours(auj, P('securite.horizonEmargementJours')); impression(S.cache.activites.filter(a => a.date && a.date >= auj && a.date <= fin).sort((a, b) => a.date.localeCompare(b.date))); }
+  'emargement-semaines': () => { const auj = aujourdhui(), fin = ajouterJours(auj, P('securite.horizonEmargementJours')); impression(S.cache.activites.map(a => ({ ...a, date: L.prochaineDate(a, auj) })).filter(a => a.date && a.date >= auj && a.date <= fin).sort((a, b) => a.date.localeCompare(b.date))); }
 };
 
 // Nettoyage automatique (administratrice) : corbeille > 30 jours, journal > 365 jours

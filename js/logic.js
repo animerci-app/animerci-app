@@ -351,7 +351,7 @@ export function dateAnneeSuivante(iso) {
 // Une activité régulière sans date (saisie une fois pour toutes) n'a rien à reconduire : elle continue telle quelle.
 export function activitesAReconduire(activites, auj) {
   const an = auj.slice(0, 4);
-  return (activites || []).filter(a => a.date && a.date.slice(0, 4) === an && a.date < auj).sort((x, y) => x.date.localeCompare(y.date));
+  return (activites || []).filter(a => !rythme(a) && a.date && a.date.slice(0, 4) === an && a.date < auj).sort((x, y) => x.date.localeCompare(y.date));
 }
 // Copie d'une activité pour l'année suivante : mêmes réglages, date reportée d'un an, sans inscriptions ni appels ni fiches.
 export function reconduireActivite(a) {
@@ -390,10 +390,10 @@ export function texteProposition({ prenom, activite, quand, lieu, signature }) {
 }
 // Programme d'une période : activités datées groupées par mois, puis activités régulières (sans date)
 export function programme(activites, du, au) {
-  const datees = activites.filter(a => a.date && a.date >= du && a.date <= au).sort((x, y) => x.date.localeCompare(y.date) || String(x.nom).localeCompare(String(y.nom), 'fr'));
+  const datees = activites.filter(a => !rythme(a) && a.date && a.date >= du && a.date <= au).sort((x, y) => x.date.localeCompare(y.date) || String(x.nom).localeCompare(String(y.nom), 'fr'));
   const mois = [];
   for (const a of datees) { const k = a.date.slice(0, 7); let m = mois.find(x => x.mois === k); if (!m) mois.push(m = { mois: k, items: [] }); m.items.push(a); }
-  const regulieres = activites.filter(a => !a.date && (a.jour || a.frequence)).sort((x, y) => String(x.nom).localeCompare(String(y.nom), 'fr'));
+  const regulieres = activites.filter(a => (rythme(a) || !a.date) && (a.jour || a.frequence)).sort((x, y) => String(x.nom).localeCompare(String(y.nom), 'fr'));
   return { mois, regulieres };
 }
 // Alertes de l'accueil, calculées sur les données déjà chargées (aucune lecture en plus)
@@ -1613,4 +1613,72 @@ export function avecHeuresHoraires(d, date, min, par) {
   const autres = (Array.isArray(d.heures) ? d.heures : []).filter(x => x.id !== 'hz-' + date);
   if (min > 0 && !autres.some(x => x.date === date)) autres.push({ id: 'hz-' + date, date, heures: min / 60, mission: 'Horaires', validee: true, par });
   return { ...d, heures: autres };
+}
+
+/* ---------- v1.39.0 : activités régulières placées sur le planning ---------- */
+const SANS_ACCENT = s => String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+const MOIS_SANS = ['janvier', 'fevrier', 'mars', 'avril', 'mai', 'juin', 'juillet', 'aout', 'septembre', 'octobre', 'novembre', 'decembre'];
+const JOUR_RE = [/\b(lundis?|lun\.)/, /\b(mardis?|mar\.)/, /\b(mercredis?|mer\.)/, /\b(jeudis?|jeu\.)/, /\b(vendredis?|ven\.)/, /\b(samedis?|sam\.)/, /\b(dimanches?|dim\.)/];
+const jourUTC = iso => new Date(iso + 'T12:00:00Z');
+const isoUTC = d => d.toISOString().slice(0, 10);
+export const rangJour = iso => (jourUTC(iso).getUTCDay() + 6) % 7; // 0 = lundi
+// Premier jour de la semaine cité dans « Jour et horaire » (-1 si aucun)
+export function jourCite(a) {
+  const t = SANS_ACCENT(a.jour);
+  let rang = -1, pos = 1e9;
+  JOUR_RE.forEach((re, i) => { const m = re.exec(t); if (m && m.index < pos) { pos = m.index; rang = i; } });
+  return rang;
+}
+export const heureDe = a => (String(a.jour || '').match(/\d{1,2}\s?h(\d{2})?/) || [''])[0].replace(' ', '');
+// Rythme reconnu : { semaines: n }, { mensuel: true } ou null (date par date)
+export function rythme(a) {
+  if (a.type && a.type !== 'activite') return null;
+  const f = SANS_ACCENT(a.frequence).trim();
+  if (/^(toutes les semaines|chaque semaine)/.test(f)) return { semaines: 1 };
+  const m = f.match(/^toutes les (\d+) semaines/); if (m) return { semaines: Math.max(1, Number(m[1])) };
+  if (/^1 fois par mois/.test(f)) return { mensuel: true };
+  return null;
+}
+// Activité qui attend une première date (toutes les 2 ou 3 semaines, ou mensuelle)
+export const aDater = a => { const r = rythme(a); return !!r && (r.mensuel || r.semaines > 1) && !a.date; };
+const rangDansMois = iso => Math.ceil(Number(iso.slice(8)) / 7);
+// 'sur' : l'activité a lieu ce jour-là ; 'possible' : bon jour de semaine mais première date à préciser ; null sinon
+export function occurrence(a, iso) {
+  const r = rythme(a);
+  if (r) {
+    if (r.semaines === 1) { const j = jourCite(a) >= 0 ? jourCite(a) : a.date ? rangJour(a.date) : -1; return j === rangJour(iso) ? 'sur' : (j < 0 && a.date === iso ? 'sur' : null); }
+    if (!a.date) return jourCite(a) === rangJour(iso) ? 'possible' : null;
+    if (rangJour(a.date) !== rangJour(iso)) return null;
+    if (r.semaines) return Math.round((jourUTC(iso) - jourUTC(a.date)) / 86400000) % (7 * r.semaines) === 0 ? 'sur' : null;
+    const rang = rangDansMois(a.date), dernier = isoUTC(new Date(jourUTC(iso).getTime() + 7 * 86400000)).slice(5, 7) !== iso.slice(5, 7);
+    return rangDansMois(iso) === rang || (rang === 5 && dernier) ? 'sur' : null;
+  }
+  if (a.date) return a.date === iso ? 'sur' : null;
+  // rendez-vous annuels sans date mais dont le jour se calcule : « 2 février », « Dernier jeudi de novembre »
+  const t = SANS_ACCENT(a.jour), mois = Number(iso.slice(5, 7)) - 1;
+  const fixe = t.match(new RegExp(`^(\\d{1,2})(?:er)? (${MOIS_SANS.join('|')})\\b`));
+  if (fixe) return MOIS_SANS.indexOf(fixe[2]) === mois && Number(fixe[1]) === Number(iso.slice(8)) ? 'sur' : null;
+  if (/^dernier /.test(t) && new RegExp(`\\b${MOIS_SANS[mois]}\\b`).test(t) && jourCite(a) === rangJour(iso))
+    return isoUTC(new Date(jourUTC(iso).getTime() + 7 * 86400000)).slice(5, 7) !== iso.slice(5, 7) ? 'sur' : null;
+  return null;
+}
+// Première date certaine à partir de « auj » (13 mois au plus) ; à défaut la date saisie pour une activité sans rythme
+export function prochaineDate(a, auj) {
+  if (!rythme(a) && a.date) return a.date;
+  for (let k = 0, d = jourUTC(auj); k < 400; k++, d.setUTCDate(d.getUTCDate() + 1)) if (occurrence(a, isoUTC(d)) === 'sur') return isoUTC(d);
+  return '';
+}
+// Activités qu'aucun jour du mois affiché ne montre : à rappeler sous le calendrier (an, mois 0 à 11)
+export function sansJourDansLeMois(activites, an, m) {
+  const debut = `${an}-${String(m + 1).padStart(2, '0')}-01`, nb = new Date(Date.UTC(an, m + 1, 0)).getUTCDate();
+  const jours = Array.from({ length: nb }, (_, i) => `${debut.slice(0, 8)}${String(i + 1).padStart(2, '0')}`);
+  return activites.filter(a => {
+    if (jours.some(iso => occurrence(a, iso))) return false;
+    if (rythme(a)) return false;
+    const annuel = /^1 fois par an/.test(SANS_ACCENT(a.frequence));
+    if (a.date && (a.date >= debut || !a.frequence || annuel)) return false;
+    const t = SANS_ACCENT(a.jour), cites = MOIS_SANS.filter(n => new RegExp(`\\b${n}\\b`).test(t));
+    if (cites.length) return cites.includes(MOIS_SANS[m]);
+    return !!(a.frequence || a.jour);
+  }).sort((x, y) => String(x.nom).localeCompare(String(y.nom), 'fr'));
 }
