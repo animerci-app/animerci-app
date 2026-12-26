@@ -1,16 +1,15 @@
-// Génère js/aide-contenu.js (contenu du menu Aide) à partir du Mode d'emploi + FAQ (claude/MODE-EMPLOI-FAQ.md, doc du projet Claude).
-// À relancer après CHAQUE mise à jour du Mode d'emploi + FAQ, pour que le menu Aide de l'outil ne s'en écarte jamais (règle de cohérence du projet).
-// Usage : node scripts/generer-aide.js chemin/vers/MODE-EMPLOI-FAQ.md
-// Le fichier js/aide-contenu.js qui en résulte ne doit jamais être édité à la main : toute correction se fait dans le .md source, puis on relance ce script.
+// Fabrique « AniMerci-guides.json » (textes + PDF des 3 guides), que l'administratrice installe depuis le menu Aide.
+// Usage : node scripts/generer-aide.js dossier-des-md dossier-des-pdf chemin/AniMerci-guides.json
+// Ni les .md, ni les PDF, ni le paquet ne doivent être déposés sur GitHub (dépôt public).
 import fs from 'fs';
+import path from 'path';
 
-const src = process.argv[2];
-if (!src) { console.error('Usage : node scripts/generer-aide.js chemin/vers/MODE-EMPLOI-FAQ.md'); process.exit(1); }
-const texte = fs.readFileSync(src, 'utf8');
-const lignes = texte.split('\n');
-
+const [dossierMd, dossierPdf, sortie] = process.argv.slice(2);
+if (!sortie) { console.error('Usage : node scripts/generer-aide.js dossier-des-md dossier-des-pdf AniMerci-guides.json'); process.exit(1); }
 const slug = s => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
 
+function lireGuide(texte) {
+const lignes = texte.split('\n');
 let groupes = [], cur = null, curGroupe = null, modeFaq = false, i = 0;
 function ajouterParagraphe(texte) { if (cur) cur.paras.push(texte); }
 
@@ -68,11 +67,17 @@ function identifiant(base) {
   dejaVus.add(n); return n;
 }
 
+dejaVus.clear();
 const articles = [];
 for (const g of groupes) for (const a of g.articles) articles.push({ id: identifiant(a.titre), groupe: g.titre, titre: a.titre, html: paragraphesEnHtml(a.paras) });
+return articles;
+}
 
-const sortie = "// Contenu de l'Aide intégrée (menu Aide), généré depuis claude/MODE-EMPLOI-FAQ.md par scripts/generer-aide.js — NE PAS ÉDITER À LA MAIN : relancer ce script après toute mise à jour du Mode d'emploi.\n"
-  + "export const AIDE_VERSION = '1.33.0';\n"
-  + "export const AIDE = " + JSON.stringify(articles, null, 2) + ";\n";
-fs.writeFileSync(new URL('../js/aide-contenu.js', import.meta.url), sortie);
-console.log(`js/aide-contenu.js régénéré : ${articles.length} articles dans ${groupes.length} groupes.`);
+const sources = { admin: ['MODE-EMPLOI-FAQ.md', 'Administratrice'], equipe: ['MODE-EMPLOI-EQUIPE.md', 'Equipe'], stagiaires: ['MODE-EMPLOI-STAGIAIRES.md', 'Stagiaires'] };
+const guides = {};
+for (const [k, [md, nom]] of Object.entries(sources)) {
+  const articles = lireGuide(fs.readFileSync(path.join(dossierMd, md), 'utf8'));
+  guides[k] = { articles, pdf: fs.readFileSync(path.join(dossierPdf, `AniMerci-mode-emploi-${nom}.pdf`)).toString('base64') };
+  console.log(`${nom} : ${articles.length} articles`);
+}
+fs.writeFileSync(sortie, JSON.stringify({ format: 'animerci-guides', version: '1.35.0', guides }));
