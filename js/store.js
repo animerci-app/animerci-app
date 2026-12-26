@@ -59,6 +59,7 @@ function backendDemo() {
     },
     async signIn() { throw new Error('Le mode démonstration n\'a pas de compte : utilisez les boutons de démonstration.'); },
     async signOut() { user = null; authCb(null); },
+    async lireDoc(col, id) { const r = (data[col] || []).find(x => x.id === id); return r ? JSON.parse(JSON.stringify(r)) : null; },
     async lire(col, filtre) { return JSON.parse(JSON.stringify((data[col] || []).filter(r => conds(filtre).every(c => passe(r, c))))); },
     async nombre(col, filtre) { return (data[col] || []).filter(r => conds(filtre).every(c => passe(r, c))).length; },
     cacheLocal: false,
@@ -75,6 +76,7 @@ function backendDemo() {
     },
     async save(col, doc) {
       const d = { ...doc }; if (!d.id) d.id = uid();
+      data[col] = data[col] || [];
       const i = data[col].findIndex(x => x.id === d.id);
       if (i >= 0) data[col][i] = { ...data[col][i], ...d }; else data[col].push(d);
       sauver(); notifier(col); return d.id;
@@ -149,6 +151,10 @@ function backendFirebase() {
       const s = await fb.getDocs(fb.query(fb.collection(db, col), fb.where(champ, '<', valeur), fb.limit(200)));
       ajouterLectures(Math.max(1, s.docs.length));
       for (const d of s.docs) await fb.deleteDoc(d.ref);
+    },
+    async lireDoc(col, id) {
+      const s = await fb.getDoc(fb.doc(db, col, id)); ajouterLectures(1);
+      return s.exists() ? { ...s.data(), id: s.id } : null;
     },
     async lire(col, filtre) {
       const s = await fb.getDocs(fb.query(fb.collection(db, col), ...conds(filtre).map(c => fb.where(...c))));

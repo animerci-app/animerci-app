@@ -1,24 +1,55 @@
-// Écran « Aide » (menu Aide, v1.33.0) : le Mode d'emploi + FAQ d'AniMerci consultable directement dans l'outil, avec sommaire et recherche.
-// Contenu : voir js/aide-contenu.js, généré depuis claude/MODE-EMPLOI-FAQ.md par scripts/generer-aide.js — à régénérer après toute mise à jour de ce document, jamais à modifier à la main ici.
-// Accès : l'administratrice, toujours. Un ou une bénévole, seulement si l'administratrice a coché son accès dans l'onglet « Qui a accès » (jamais les intervenant·es ni les partenaires : voir logic.js, accesActif).
-import { S, pret, chargement, $, esc, initiales, peutAdmin, render, sauver } from './ui.js';
-import { AIDE } from './aide-contenu.js';
+// Écran « Aide » (menu Aide) : le Mode d'emploi + FAQ d'AniMerci, consultable directement dans l'outil, avec sommaire, recherche et bouton de téléchargement du PDF illustré.
+// Depuis la v1.35.0 : 3 guides distincts, un par rôle (Administratrice / Équipe / Stagiaires).
+// Contenu : les textes et les PDF ne sont PAS dans le code (dépôt public). Ils sont dans Firestore (collection « guides »), protégés par les règles selon le rôle.
+// L'administratrice les installe depuis cet écran avec le fichier « AniMerci-guides.json » (fabriqué par scripts/generer-aide.js, à ne jamais déposer sur GitHub).
+// Accès : l'administratrice voit les 3 guides. Un ou une intervenant·e voit toujours le guide Équipe ; un ou une bénévole voit toujours le guide Stagiaires (jamais les partenaires). L'administratrice peut, en plus, donner à une personne précise l'accès au guide Administratrice, depuis l'écran Équipe (case « Guide Administratrice ») — voir logic.js, accesActif.
+import { S, $, esc, render, aujourdhui, toast } from './ui.js';
+import { store } from './store.js';
+import * as L from './logic.js';
 
 const sansAccent = t => String(t || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const texteBrut = html => String(html || '').replace(/<[^>]+>/g, ' ');
 const libelleGroupe = g => g.replace(/^\d+\.\s*/, '').replace(/\s*\(FAQ\)\s*$/, '');
 
-const ONGLETS = [['contenu', "Mode d'emploi et FAQ"], ['acces', 'Qui a accès']];
-export const ongletAide = () => (peutAdmin() && ONGLETS.some(o => o[0] === S.ongletAide) ? S.ongletAide : 'contenu');
+// Un guide par rôle : libellé d'onglet et nom du PDF téléchargé.
+const GUIDES = {
+  admin: { label: 'Administratrice', fichier: 'AniMerci-mode-emploi-Administratrice.pdf' },
+  equipe: { label: 'Équipe', fichier: 'AniMerci-mode-emploi-Equipe.pdf' },
+  stagiaires: { label: 'Stagiaires', fichier: 'AniMerci-mode-emploi-Stagiaires.pdf' }
+};
+const TAILLE_MORCEAU = 700000; // caractères base64 par document (limite Firestore : 1 Mo)
 
-/* ---------- Onglet « Mode d'emploi et FAQ » : sommaire + contenu, filtrés ensemble par la recherche ---------- */
-function articlesFiltres(q) {
-  const n = sansAccent(q || '');
-  if (!n) return AIDE;
-  return AIDE.filter(a => sansAccent(a.titre).includes(n) || sansAccent(texteBrut(a.html)).includes(n));
+// Guides déjà lus pendant cette session, propres au compte connecté. Valeur : document, null (pas installé), false (lecture refusée) ou undefined (en cours).
+let cache = {}, cacheDe = '';
+function guideCharge(k) {
+  if (cacheDe !== S.user.uid) { cache = {}; cacheDe = S.user.uid; }
+  if (!(k in cache)) {
+    cache[k] = undefined;
+    const c = cache;
+    store.lireDoc('guides', k).then(d => { c[k] = d; }, e => { console.error('guide', k, e); c[k] = false; })
+      .then(() => { if (c === cache && S.view === 'aide') render(); });
+  }
+  return cache[k];
 }
-function sommaireEtContenu(q) {
-  const arts = articlesFiltres(q);
+
+/** Les guides que la personne connectée peut consulter, le sien d'abord (toujours en premier, donc sélectionné par défaut). */
+function guidesVisibles(user) {
+  if (!user) return [];
+  if (user.role === 'admin') return ['admin', 'equipe', 'stagiaires'];
+  if (user.role === 'intervenant') return L.accesActif(user, 'aide', aujourdhui()) ? ['equipe', 'admin'] : ['equipe'];
+  if (user.role === 'benevole') return L.accesActif(user, 'aide', aujourdhui()) ? ['stagiaires', 'admin'] : ['stagiaires'];
+  return []; // partenaire : pas de guide
+}
+export const guideCourant = () => { const vis = guidesVisibles(S.user); return vis.includes(S.ongletAide) ? S.ongletAide : vis[0]; };
+
+/* ---------- Sommaire + contenu d'un guide, filtrés ensemble par la recherche ---------- */
+function articlesFiltres(articles, q) {
+  const n = sansAccent(q || '');
+  if (!n) return articles;
+  return articles.filter(a => sansAccent(a.titre).includes(n) || sansAccent(texteBrut(a.html)).includes(n));
+}
+function sommaireEtContenu(articles, q) {
+  const arts = articlesFiltres(articles, q);
   if (!arts.length) return '<div class="empty"><b>Aucun résultat</b>Essayez un autre mot, ou un mot plus court.</div>';
   const groupes = [...new Set(arts.map(a => a.groupe))];
   const som = `<nav class="aide-som" aria-label="Sommaire">${groupes.map(g => `<div class="aide-som-groupe"><b>${esc(libelleGroupe(g))}</b>
@@ -28,39 +59,66 @@ function sommaireEtContenu(q) {
   return som + corps;
 }
 
-/* ---------- Onglet « Qui a accès » (administratrice seule) ---------- */
-function quiAAcces() {
-  if (!pret('users')) return chargement('Aide');
-  const benevoles = S.cache.users.filter(u => u.role === 'benevole').sort((a, b) => (a.nom || '').localeCompare(b.nom || '', 'fr'));
-  const liste = benevoles.length ? benevoles.map(u => `<label class="cand" style="cursor:pointer">
-    <span class="av">${esc(initiales(u.nom || u.email))}</span>
-    <span style="flex:1"><b>${esc(u.nom || u.email)}</b></span>
-    <input type="checkbox" class="aide-chk" data-id="${esc(u.id)}" ${u.acces && u.acces.aide ? 'checked' : ''} aria-label="${esc(u.nom || u.email)} a accès à l'Aide">
-  </label>`).join('') : '<div class="empty"><b>Aucun bénévole</b>Créez d\'abord un accès « Bénévole » dans Équipe.</div>';
-  return `<div class="card" style="margin-bottom:14px"><p class="sub" style="margin:0">Cochez les bénévoles qui peuvent consulter ce menu Aide. Les intervenant·es et les partenaires n'y ont jamais accès, même cochés par erreur ailleurs.</p></div>${liste}`;
-}
-
 /* ---------- Écran ---------- */
 export function aide() {
-  const tab = ongletAide();
-  const barre = peutAdmin() ? `<div class="filters" role="tablist">${ONGLETS.map(([k, l]) => `<button role="tab" data-action="aide-tab" data-v="${k}" aria-pressed="${tab === k}">${l}</button>`).join('')}</div>` : '';
-  if (tab === 'acces') return `<div class="top"><div><h1>Aide</h1><p>Mode d'emploi d'AniMerci et questions fréquentes, directement dans l'outil.</p></div></div>${barre}${quiAAcces()}`;
-  return `<div class="top"><div><h1>Aide</h1><p>Mode d'emploi d'AniMerci et questions fréquentes, directement dans l'outil.</p></div></div>${barre}
+  const vis = guidesVisibles(S.user);
+  if (!vis.length) return `<div class="top"><div><h1>Aide</h1></div></div><div class="empty"><b>Aucun guide disponible</b>Ce menu ne concerne pas votre rôle.</div>`;
+  const tab = guideCourant(), guide = GUIDES[tab];
+  const barre = vis.length > 1
+    ? `<div class="filters" role="tablist">${vis.map(k => `<button role="tab" data-action="aide-tab" data-v="${k}" aria-pressed="${tab === k}">${esc(GUIDES[k].label)}</button>`).join('')}</div>`
+    : '';
+  const sousTitre = S.user.role === 'admin' ? 'Mode d\'emploi et FAQ des 3 guides (Administratrice, Équipe, Stagiaires), directement dans l\'outil.' : 'Mode d\'emploi et FAQ de votre guide, directement dans l\'outil.';
+  const entete = `<div class="top"><div><h1>Aide</h1><p>${sousTitre}</p></div></div>`;
+  const installer = S.user.role === 'admin'
+    ? `<div class="card" style="margin-bottom:14px"><p class="sub" style="margin-top:0">Pour installer ou mettre à jour les 3 guides, choisissez le fichier <b>AniMerci-guides.json</b>.</p><input type="file" id="fichierGuides" accept=".json,application/json"></div>`
+    : '';
+  const doc = guideCharge(tab);
+  if (doc === undefined) return `${entete}${barre}<div class="empty"><b>Chargement…</b></div>`;
+  if (!doc) return `${entete}${barre}<div class="empty"><b>${doc === false ? 'Lecture impossible' : 'Guide pas encore installé'}</b>${doc === false ? 'Vérifiez la connexion ; les règles Firestore doivent aussi être à jour.' : S.user.role === 'admin' ? 'Utilisez le bouton ci-dessous.' : 'L\'administratrice doit d\'abord l\'installer.'}</div>${installer}`;
+  return `${entete}${barre}
+    <div class="card" style="margin-bottom:14px;display:flex;align-items:center;gap:10px;flex-wrap:wrap">
+      <span class="sub" style="margin:0">Guide <b>${esc(guide.label)}</b> — version illustrée de captures d'écran, à télécharger ou imprimer :</span>
+      <button class="btn ghost" data-action="aide-pdf">⭳ Télécharger le PDF — ${esc(guide.label)}</button>
+    </div>
     <input class="search" id="rechAide" type="search" placeholder="Chercher dans l'aide…" aria-label="Chercher dans l'aide" value="${esc(S.rechAide || '')}">
-    <div id="aideCorps">${sommaireEtContenu(S.rechAide)}</div>`;
+    <div id="aideCorps">${sommaireEtContenu(doc.articles, S.rechAide)}</div>${installer}`;
+}
+
+/* ---------- Installation (administratrice) et téléchargement ---------- */
+async function installerGuides(fichier) {
+  try {
+    const paquet = JSON.parse(await fichier.text());
+    const cles = Object.keys(GUIDES);
+    if (paquet.format !== 'animerci-guides' || !cles.every(k => paquet.guides && Array.isArray(paquet.guides[k]?.articles) && paquet.guides[k].pdf)) throw new Error('ce fichier n\'est pas le paquet des guides.');
+    toast('Installation des guides…');
+    for (const k of cles) {
+      const g = paquet.guides[k], nb = Math.ceil(g.pdf.length / TAILLE_MORCEAU);
+      for (let i = 0; i < nb; i++) await store.save(`guides/${k}/pdf`, { id: String(i), data: g.pdf.slice(i * TAILLE_MORCEAU, (i + 1) * TAILLE_MORCEAU) });
+      // La fiche est écrite en dernier : elle n'annonce que des morceaux complets.
+      await store.save('guides', { id: k, articles: g.articles, version: paquet.version, morceaux: nb, taille: g.pdf.length });
+    }
+    cache = {}; toast('Les 3 guides sont installés.'); render();
+  } catch (e) { console.error(e); toast('Installation impossible : ' + e.message); }
+}
+async function telechargerPdf() {
+  const k = guideCourant(), doc = cache[k];
+  if (!doc) return;
+  try {
+    let b64 = '';
+    for (let i = 0; i < doc.morceaux; i++) b64 += (await store.lireDoc(`guides/${k}/pdf`, String(i))).data;
+    if (b64.length !== doc.taille) throw new Error('fichier incomplet');
+    const octets = Uint8Array.from(atob(b64), c => c.charCodeAt(0));
+    const url = URL.createObjectURL(new Blob([octets], { type: 'application/pdf' }));
+    const a = document.createElement('a'); a.href = url; a.download = GUIDES[k].fichier; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 30000);
+  } catch (e) { console.error(e); toast('Téléchargement impossible. Réinstallez les guides ou réessayez.'); }
 }
 
 export function apresAide() {
+  const f = $('#fichierGuides');
+  if (f) f.onchange = () => { if (f.files[0]) installerGuides(f.files[0]); };
   const r = $('#rechAide');
-  if (r) r.oninput = () => { S.rechAide = r.value; $('#aideCorps').innerHTML = sommaireEtContenu(S.rechAide); };
-  document.querySelectorAll('.aide-chk').forEach(c => {
-    c.onchange = async () => {
-      const id = c.dataset.id, u = S.cache.users.find(x => x.id === id); if (!u) return;
-      c.disabled = true;
-      try { await sauver('users', { id, acces: { ...(u.acces || {}), aide: c.checked } }, c.checked ? 'Accès à l\'Aide accordé' : 'Accès à l\'Aide retiré'); }
-      finally { c.disabled = false; }
-    };
-  });
+  if (r) r.oninput = () => { S.rechAide = r.value; const d = cache[guideCourant()]; if (d) $('#aideCorps').innerHTML = sommaireEtContenu(d.articles, S.rechAide); };
 }
 
-export const actions = { 'aide-tab': el => { S.ongletAide = el.dataset.v; render(); } };
+export const actions = { 'aide-tab': el => { S.ongletAide = el.dataset.v; S.rechAide = ''; render(); }, 'aide-pdf': telechargerPdf };

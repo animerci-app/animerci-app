@@ -37,8 +37,8 @@ const NAV = {
     ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'],
     ['parametres', 'Paramètres', '⚙'], ['sauvegarde', 'Sécurité', '⛨'], ['aide', 'Aide', '?']],
   // Intervenant·e : ses activités et le planning ; bénévole : le planning. Matériel, Portage, Budgets et régie, Résidence, Saisie des inscriptions s'ajoutent si l'administratrice a coché l'accès (Équipe).
-  // Aide (v1.33.0) : jamais pour l'intervenant·e, seulement pour le ou la bénévole dont l'administratrice a coché l'accès (menu Aide, onglet « Qui a accès »).
-  intervenant: [['activites', 'Mes activités', '♥'], ['planning', 'Planning', '▦'], ['portage', 'Portage', '◉'], ['residence', 'Résidence', '🏠'], ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦']],
+  // Aide (v1.35.0) : son propre guide (Équipe pour l'intervenant·e, Stagiaires pour le ou la bénévole) est toujours accessible ; l'administratrice peut, en plus, cocher dans Équipe l'accès à son guide complet (voir logic.js, accesActif, module « aide »).
+  intervenant: [['activites', 'Mes activités', '♥'], ['planning', 'Planning', '▦'], ['portage', 'Portage', '◉'], ['residence', 'Résidence', '🏠'], ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'], ['aide', 'Aide', '?']],
   benevole: [['planning', 'Planning', '▦'], ['portage', 'Portage', '◉'], ['residence', 'Résidence', '🏠'], ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'], ['inscrire', 'Inscriptions', '✎'], ['aide', 'Aide', '?']],
   partenaire: [['mespart', 'Mes échanges', '⇄']]
 };
@@ -54,7 +54,8 @@ const GROUPES = [
 ];
 // Modules facultatifs : masqués du menu quand l'administratrice les désactive (Paramètres)
 const FACULTATIFS = { taches: 'taches', bilans: 'bilans', portage: 'portage', accueils: 'accueils', budgets: 'budgets', regie: 'budgets', questionnaires: 'questionnaires', voyages: 'voyages' };
-const ACCES_NAV = { materiel: 'materiel', portage: 'portage', inscrire: 'inscriptions', budgets: 'budgets', regie: 'budgets', residence: 'residence', aide: 'aide' };
+// « aide » n'y figure plus : le menu Aide (son propre guide) est désormais toujours visible pour l'intervenant·e et le ou la bénévole (voir NAV ci-dessus) ; l'accès supplémentaire au guide Administratrice se gère à l'intérieur de l'écran Aide lui-même, pas au niveau de ce menu.
+const ACCES_NAV = { materiel: 'materiel', portage: 'portage', inscrire: 'inscriptions', budgets: 'budgets', regie: 'budgets', residence: 'residence' };
 export const navPour = user => ((user && NAV[user.role]) || []).filter(([k]) => (!(k in FACULTATIFS) || moduleActif(FACULTATIFS[k])) && (user.role === 'admin' || !(k in ACCES_NAV) || L.accesActif(user, ACCES_NAV[k], aujourdhui())));
 const ACCUEIL = { admin: 'home', intervenant: 'activites', benevole: 'planning', partenaire: 'mespart' };
 
