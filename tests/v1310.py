@@ -1,4 +1,4 @@
-# v1.31.0 (retour de Philippe, 25/11/2026) : le filtre « Autres » de l'écran Personnes exclut désormais
+# v1.31.0 (retour d'usage, 25/11/2026) : le filtre « Autres » de l'écran Personnes exclut désormais
 # les bénéficiaires du portage de repas, pour qu'il n'y ait plus de confusion visuelle entre « Autres » et
 # « Portage de repas » affichant parfois le même nombre alors qu'ils désignaient les mêmes personnes.
 from playwright.sync_api import sync_playwright

@@ -1,4 +1,4 @@
-# v1.28.0 (retour de Madeleine) : effectifs automatiques sur l'accueil, et alertes régie/budgets remontées sur l'accueil
+# v1.28.0 (retour de l'administratrice) : effectifs automatiques sur l'accueil, et alertes régie/budgets remontées sur l'accueil
 # quand elles sont déjà en mémoire (Budgets ou Régie déjà ouverts dans la session).
 from playwright.sync_api import sync_playwright
 import re

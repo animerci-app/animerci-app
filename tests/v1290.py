@@ -1,4 +1,4 @@
-# v1.29.0 (précision du retour de Madeleine sur les effectifs) : compteurs sur les filtres de l'écran Personnes
+# v1.29.0 (précision du retour de l'administratrice sur les effectifs) : compteurs sur les filtres de l'écran Personnes
 # (Tous, Adhérents, Résidents, Autres, Portage de repas) et compteur Portage sur la carte Effectifs de l'accueil
 # (affiché seulement après une première visite de l'écran Portage dans la session, aucune lecture en plus).
 from playwright.sync_api import sync_playwright

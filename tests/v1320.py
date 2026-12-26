@@ -1,4 +1,4 @@
-# v1.32.0 (retour de Philippe, 26/11/2026) : le Portage de repas devient autonome vis-à-vis de Personnes.
+# v1.32.0 (retour d'usage, 26/11/2026) : le Portage de repas devient autonome vis-à-vis de Personnes.
 # - Écran Personnes : le filtre « Portage de repas » disparaît, « Autres » redevient une simple lecture du statut.
 # - Portage › Bénéficiaires : repère de statut (visible par toute l'équipe) + coordonnées (admin/bénévole seulement, jamais intervenant·e).
 # - « + Nouvelle personne », « Importer une liste », « Exporter (Excel) » : réservés à l'administratrice sur cet onglet.
