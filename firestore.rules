@@ -22,7 +22,11 @@ service cloud.firestore {
     function profil() { return get(/databases/$(database)/documents/users/$(request.auth.uid)).data; }
     function aProfil() { return connecte() && exists(/databases/$(database)/documents/users/$(request.auth.uid)); }
     // Depuis 1.36.0 : un compte désactivé (« inactif ») n'a plus aucun rôle, donc plus aucun accès ; il lit seulement sa propre fiche.
-    function role() { return aProfil() && profil().get('inactif', false) != true ? profil().role : ''; }
+    // Depuis 1.37.0 : après la date de fin de mission (finMissionNum, AAAAMMJJ, 0 = sans date), le compte n'a plus de rôle non plus (sauf administratrice).
+    function ouvert() { return profil().get('inactif', false) != true && (profil().role == 'admin' || profil().get('finMissionNum', 0) == 0 || profil().get('finMissionNum', 0) >= dateDuJour()); }
+    function role() { return aProfil() && ouvert() ? profil().role : ''; }
+    // Jeune adulte, service civique ou stagiaire : lit le guide Stagiaires, pas le guide Équipe.
+    function accueilli() { return role() in ['intervenant', 'benevole'] && profil().get('statut', '') in ['bourse', 'civique', 'stagiaire']; }
     function estAdmin() { return role() == 'admin'; }
     function activitesAutorisees() { return aProfil() && 'activites' in profil() ? profil().activites : []; }
     function sienne(activiteId) { return role() == 'intervenant' && activiteId in activitesAutorisees(); }
@@ -214,7 +218,7 @@ service cloud.firestore {
 
     // Guides du menu Aide (v1.35.0) : textes et PDF rangés ici, jamais dans le code public. Lecture selon le rôle, écriture administratrice seule.
     //   « equipe » : intervenant·es ; « stagiaires » : bénévoles ; « admin » : administratrice, plus les comptes dont la case « Guide Administratrice » est cochée (avec sa date de fin).
-    function litGuide(g) { return estAdmin() || (g == 'equipe' && role() == 'intervenant') || (g == 'stagiaires' && role() == 'benevole') || (g == 'admin' && acces('aide')); }
+    function litGuide(g) { return estAdmin() || (g == 'equipe' && role() == 'intervenant' && !accueilli()) || (g == 'stagiaires' && (role() == 'benevole' || accueilli())) || (g == 'admin' && acces('aide')); }
     match /guides/{guide} {
       allow get: if litGuide(guide);
       allow write: if estAdmin();
