@@ -82,6 +82,8 @@ export function besoins(c) {
   if (c.role === 'partenaire') { if (c.uid) add('echanges', 'mes', ['parUid', '==', c.uid]); return B; }
   if (c.role !== 'admin') return B;
   add('activites', 'all'); add('taches', 'all');
+  // Nombre d'inscrits affiché sur le planning et les cartes d'activités (v1.39.1) : toutes les inscriptions, pour l'administratrice seule
+  if (c.view === 'planning' || c.view === 'activites') add('inscriptions', 'all');
   const v = c.view;
   // Recherche globale (loupe du menu) : les personnes et l'annuaire sont chargés à la première utilisation
   if (c.rechGlobale) { add('seniors', 'all'); add('contacts', 'all'); }
