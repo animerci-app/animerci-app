@@ -354,30 +354,41 @@ export function planning() {
     ${grilles}
     <div class="legend"><span class="pill c1">Créatif et sorties</span><span class="pill c2">Mémoire</span><span class="pill c3">Culture</span><span class="pill c4">Bien-être</span><span class="pill c5">Événement</span><span class="pill p-rose">Tâche</span><span class="pill possible-l">Contour en tirets : date à préciser</span>${estAdmin() ? '<span class="sub">Le chiffre après le nom : personnes inscrites. Touchez un jour pour voir les noms.</span>' : ''}</div></div>`;
 }
-// Programme d'une période : activités datées par mois, puis activités régulières ; à imprimer ou à copier
-function programmeTexte(du, au) {
+// Programme d'une période : jour par jour jusqu'à 31 jours, sinon par mois (chaque activité une fois, avec ses dates) ; à imprimer ou à copier
+function programmeTexte(du, au, avecAConfirmer) {
   const pg = L.programme(S.cache.activites, du, au);
-  const ligne = a => `${dateLongue(a.date)}${a.jour ? ' · ' + a.jour.split('·').pop().trim() : ''} : ${a.nom}${a.lieu ? ' (' + a.lieu + ')' : ''}${a.cout ? ' · ' + a.cout : ''}`;
-  const reg = a => `${a.nom} : ${[a.jour, a.frequence].filter(Boolean).join(' · ')}${a.lieu ? ' (' + a.lieu + ')' : ''}`;
-  return { pg, ligne, reg, texte: [`Programme du ${L.fmtDate(du)} au ${L.fmtDate(au)}`, ...pg.mois.flatMap(mm => ['', MOIS[Number(mm.mois.slice(5)) - 1].toUpperCase() + ' ' + mm.mois.slice(0, 4), ...mm.items.map(ligne)]), ...(pg.regulieres.length ? ['', 'ACTIVITÉS RÉGULIÈRES', ...pg.regulieres.map(reg)] : [])].join('\n') };
+  const horaire = a => { const h = String(a.jour || '').split('·').pop().trim(); return /\d\s?h/.test(h) ? h : ''; };
+  const infos = a => `${a.nom}${a.lieu ? ' (' + a.lieu + ')' : ''}${a.cout ? ' · ' + a.cout : ''}`;
+  const nbJours = (Date.parse(au) - Date.parse(du)) / 86400000 + 1;
+  let blocs;
+  if (nbJours <= 31) blocs = pg.jours.map(j => ({ titre: dateLongue(j.date), lignes: j.items.map(a => [horaire(a), infos(a)].filter(Boolean).join(' · ')) }));
+  else {
+    const M = new Map();
+    for (const j of pg.jours) { const k = j.date.slice(0, 7); if (!M.has(k)) M.set(k, new Map()); for (const a of j.items) { if (!M.get(k).has(a)) M.get(k).set(a, []); M.get(k).get(a).push(Number(j.date.slice(8))); } }
+    blocs = [...M].map(([k, m]) => ({ titre: `${MOIS[Number(k.slice(5)) - 1]} ${k.slice(0, 4)}`, lignes: [...m].map(([a, d]) => `${infos(a)} : ${d.join(', ')}${horaire(a) ? ' · ' + horaire(a) : ''}`) }));
+  }
+  if (avecAConfirmer && pg.aConfirmer.length) blocs.push({ titre: 'Dates à confirmer', lignes: pg.aConfirmer.map(a => `${infos(a)}${a.jour ? ' : ' + a.jour : ''}`) });
+  return { pg, blocs, texte: [`Programme du ${L.fmtDate(du)} au ${L.fmtDate(au)}`, ...blocs.flatMap(b => ['', b.titre.toUpperCase(), ...b.lignes])].join('\n') };
 }
 function programme() {
-  const auj = aujourdhui(), d0 = new Date(), fin0 = new Date(d0.getFullYear(), d0.getMonth() + 3, 0), p2 = n => String(n).padStart(2, '0');
-  modal(`<h2>Programme à imprimer</h2><p class="sub noprint">Choisissez la période : le programme reprend les activités qui ont une date, puis les activités régulières.</p>
+  const auj = aujourdhui(), d0 = new Date(), fin0 = new Date(d0.getFullYear(), d0.getMonth() + 1, 0), p2 = n => String(n).padStart(2, '0');
+  modal(`<h2>Programme à imprimer</h2><p class="sub noprint">Choisissez la période : seules les activités qui ont lieu entre ces deux dates sont reprises.</p>
   <div class="two noprint"><div class="field"><label for="pg1">Du</label><input id="pg1" type="date" value="${auj}"></div><div class="field"><label for="pg2">Au</label><input id="pg2" type="date" value="${fin0.getFullYear()}-${p2(fin0.getMonth() + 1)}-${p2(fin0.getDate())}"></div></div>
+  <label class="noprint" style="display:flex;gap:8px;align-items:center;margin-bottom:10px"><input id="pg3" type="checkbox" checked style="width:auto"> Inclure les dates à confirmer</label>
   <div id="pg-zone"></div>
   <div class="quick noprint" style="margin-top:14px"><button class="btn" id="pg-imp">Imprimer</button><button class="btn sec" id="pg-cp">Copier le texte</button><button class="btn ghost" data-action="close">Fermer</button></div>`);
+  const valide = () => { const du = $('#pg1').value, au = $('#pg2').value; return du && au && du <= au ? [du, au, $('#pg3').checked] : null; };
   const maj = () => {
-    const du = $('#pg1').value, au = $('#pg2').value; if (!du || !au || du > au) { $('#pg-zone').innerHTML = '<p class="sub">Choisissez une période valide.</p>'; return; }
-    const { pg, ligne, reg } = programmeTexte(du, au);
-    $('#pg-zone').innerHTML = `<div class="feuille"><h3>Programme</h3><div class="sub">${esc(P('affiche.lieu') || P('nomService'))} · du ${L.fmtDate(du)} au ${L.fmtDate(au)}</div>
-      ${pg.mois.map(mm => `<h4>${MOIS[Number(mm.mois.slice(5)) - 1]} ${mm.mois.slice(0, 4)}</h4><ul>${mm.items.map(a => `<li>${esc(ligne(a))}</li>`).join('')}</ul>`).join('')}
-      ${pg.regulieres.length ? `<h4>Activités régulières</h4><ul>${pg.regulieres.map(a => `<li>${esc(reg(a))}</li>`).join('')}</ul>` : ''}
-      ${!pg.mois.length && !pg.regulieres.length ? '<p>Aucune activité sur cette période.</p>' : ''}<p class="sub" style="margin-top:12px">${esc(P('affiche.pied'))}</p></div>`;
+    const v = valide(); if (!v) { $('#pg-zone').innerHTML = '<p class="sub">Choisissez une période valide.</p>'; return; }
+    const { pg, blocs } = programmeTexte(...v);
+    $('#pg-zone').innerHTML = `<div class="feuille"><h3>Programme</h3><div class="sub">${esc(P('affiche.lieu') || P('nomService'))} · du ${L.fmtDate(v[0])} au ${L.fmtDate(v[1])}</div>
+      ${blocs.map(b => `<h4>${esc(b.titre)}</h4><ul>${b.lignes.map(l => `<li>${esc(l)}</li>`).join('')}</ul>`).join('')}
+      ${blocs.length ? '' : '<p>Aucune activité sur cette période.</p>'}<p class="sub" style="margin-top:12px">${esc(P('affiche.pied'))}</p></div>
+      ${pg.sansDate.length ? `<p class="sub noprint">Non reprises, faute de date ou de mois précis : ${pg.sansDate.map(a => esc(a.nom)).join(', ')}.</p>` : ''}`;
   };
-  $('#pg1').onchange = maj; $('#pg2').onchange = maj; maj();
+  $('#pg1').onchange = maj; $('#pg2').onchange = maj; $('#pg3').onchange = maj; maj();
   $('#pg-imp').onclick = () => window.print();
-  $('#pg-cp').onclick = () => { const du = $('#pg1').value, au = $('#pg2').value; if (du && au && du <= au) copier(programmeTexte(du, au).texte, 'Programme copié'); };
+  $('#pg-cp').onclick = () => { const v = valide(); if (v) copier(programmeTexte(...v).texte, 'Programme copié'); };
 }
 // « Préparer mon année » (cahier § 17.2-17.4) : reconduction en un clic des activités et événements datés dont la date est déjà passée cette année-là,
 // vers la même date (mois/jour) l'année suivante. Les inscriptions, appels et fiches ne sont pas repris ; la date est à ajuster si besoin dans la fiche reconduite.

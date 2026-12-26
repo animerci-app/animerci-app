@@ -389,12 +389,24 @@ export function texteProposition({ prenom, activite, quand, lieu, signature }) {
     'Merci de nous répondre rapidement : à défaut, nous la proposerons à la personne suivante.', '', 'Cordialement,', signature || ''].join('\n');
 }
 // Programme d'une période : activités datées groupées par mois, puis activités régulières (sans date)
+// Programme d'une période (v1.39.2) : uniquement ce qui a lieu entre « du » et « au ».
+// jours : dates certaines ; aConfirmer : bon jour ou bon mois dans la période, date à préciser ; sansDate : sans repère de date, hors programme
 export function programme(activites, du, au) {
-  const datees = activites.filter(a => !rythme(a) && a.date && a.date >= du && a.date <= au).sort((x, y) => x.date.localeCompare(y.date) || String(x.nom).localeCompare(String(y.nom), 'fr'));
-  const mois = [];
-  for (const a of datees) { const k = a.date.slice(0, 7); let m = mois.find(x => x.mois === k); if (!m) mois.push(m = { mois: k, items: [] }); m.items.push(a); }
-  const regulieres = activites.filter(a => (rythme(a) || !a.date) && (a.jour || a.frequence)).sort((x, y) => String(x.nom).localeCompare(String(y.nom), 'fr'));
-  return { mois, regulieres };
+  const jours = [], mois = new Set(), certains = new Set(), possibles = new Set(), heure = a => { const m = heureDe(a).match(/(\d+)h(\d*)/); return m ? m[1] * 60 + Number(m[2] || 0) : 9999; };
+  for (let k = 0, d = jourUTC(du); k < 1100 && isoUTC(d) <= au; k++, d.setUTCDate(d.getUTCDate() + 1)) {
+    const iso = isoUTC(d), items = []; mois.add(d.getUTCMonth());
+    for (const a of activites) { const o = occurrence(a, iso); if (o === 'sur') { items.push(a); certains.add(a); } else if (o) possibles.add(a); }
+    if (items.length) jours.push({ date: iso, items: items.sort((x, y) => heure(x) - heure(y) || String(x.nom).localeCompare(String(y.nom), 'fr')) });
+  }
+  const sansDate = [];
+  for (const a of activites) {
+    if (a.date || certains.has(a) || possibles.has(a)) continue;
+    if (rythme(a)) { if (jourCite(a) < 0) sansDate.push(a); continue; }
+    const t = SANS_ACCENT(a.jour), cites = MOIS_SANS.map((n, i) => new RegExp(`\\b${n}\\b`).test(t) ? i : -1).filter(i => i >= 0);
+    if (cites.length) { if (cites.some(i => mois.has(i))) possibles.add(a); } else if (a.jour || a.frequence) sansDate.push(a);
+  }
+  const tri = (x, y) => String(x.nom).localeCompare(String(y.nom), 'fr');
+  return { jours, aConfirmer: [...possibles].sort(tri), sansDate: sansDate.sort(tri) };
 }
 // Alertes de l'accueil, calculées sur les données déjà chargées (aucune lecture en plus)
 export function alertesAccueil({ activites, inscriptions, seances, taches, auj, echanges = [], conventions = [], joursConv = 30, materiel = [], emprunts = [], joursPeremption = 30, fiches = null, portages = [], echangesPortage = [], journalPortage = [], accueils = [], benevoles = [], categorieBenevole = '', seuilHeures = 10, depenses = [], budgets = [], initiauxBudgets = {}, seuilPourcentBudget = 10, regie = [], joursAlerteRegie = 15 }) {
