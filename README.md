@@ -1,5 +1,5 @@
 # AniMerci — outil de gestion d'animation pour un service socioculturel
-**Version 1.37.0 — 26 décembre 2026** (numéro affiché en bas du menu de l'application)
+**Version 1.38.0 — 26 décembre 2026** (numéro affiché en bas du menu de l'application)
 
 Application web gratuite (aucune installation) : personnes, activités, inscriptions avec rotation équitable,
 appels de présence, fiches de sortie allégées, planning, affiche de la semaine, tâches, bilans et exports CSV.
@@ -29,6 +29,8 @@ Depuis la 1.35.0, l'administratrice peut, en plus, cocher pour une personne pré
 **Désactiver / Réactiver (1.36.0)** : dans Équipe, l'administratrice peut désactiver un compte sans l'effacer. La fiche garde le rôle et les activités, les accès provisoires sont décochés, et la personne ne voit plus rien (champ `inactif`, bloqué par `firestore.rules`) jusqu'à « Réactiver ». « Retirer définitivement » efface la fiche, après un message d’alerte (icône « Attention » et signal sonore).
 
 **Jeunes adultes, services civiques, stagiaires (1.37.0)** : leurs dossiers sont des onglets de la rubrique Équipe (administratrice seule). Le compte porte un `statut` et une date de fin de mission (`finMissionNum`) : il se ferme le lendemain (règles Firestore, jour UTC, soit vers 1 h en hiver), le guide affiché est « Stagiaires », et le dossier est relié au compte (`compteUid`).
+
+**Horaires (1.38.0)** : document `horaires/{id du dossier}`, écrit par l'administratrice seule, lu par la personne (`compteUid`). Semaines types datées (le passé est conservé), jours ajustés ou confirmés, fermetures, jours fériés calculés. Aucun motif d'absence. Pour la bourse, le réalisé alimente le journal d'heures (lignes `hz-date`).
 
 ## Données et RGPD (à faire confirmer par le DPO)
 - Le dépôt GitHub ne contient **aucune donnée personnelle** : uniquement le code.
@@ -70,6 +72,7 @@ Depuis la 1.35.0, l'administratrice peut, en plus, cocher pour une personne pré
 ## Journal des versions
 | Version | Date | Changements |
 |---|---|---|
+| 1.38.0 | 26/12/2026 | **Le statut tient lieu de rôle** pour les jeunes adultes, services civiques et stagiaires ; date de début de mission dans Équipe ; saisie des inscriptions possible pour eux (case décochée par défaut) ; jour et horaire affichés à côté des activités ; jeunes adultes, services civiques et stagiaires ayant le Portage voient téléphone et adresse ; bulles d'explication à la première ouverture ; **horaires de mission** (semaine type, réalisé, évolution, relevé PDF, consultation seule par la personne, collection `horaires`). **Règles Firestore à republier avant le dépôt.** Vérifié en mode démonstration ; règles à vérifier sur le site réel. |
 | 1.37.0 | 26/12/2026 | **Dossiers d'accueil regroupés dans Équipe**, statut de la personne distinct du rôle, fermeture automatique du compte après la fin de mission, guide Stagiaires pour les jeunes et stagiaires, liste d'activités repliée. **Règles Firestore à republier avant le dépôt.** Vérifié en mode démonstration ; règles à vérifier sur le site réel. |
 | 1.36.0 | 26/12/2026 | **Équipe : boutons « Désactiver » et « Réactiver »** pour les personnes susceptibles de revenir ; « Retirer l'accès » devient « Retirer définitivement ». **Règles Firestore à republier avant le dépôt.** Vérifié en mode démonstration ; règles à vérifier sur le site réel. |
 | 1.35.0 | 26/12/2026 | **3 guides intégrés au menu Aide, un par rôle, protégés par les règles Firestore.** Textes et PDF retirés du code publié et rangés dans Firestore (collection `guides`) ; installation par l'administratrice avec `AniMerci-guides.json`. Nouvelle case « Guide Administratrice » dans Équipe (l'onglet « Qui a accès » disparaît). **Règles Firestore à republier avant le dépôt ; supprimer `js/aide-contenu.js` du dépôt GitHub** (les anciennes versions restent visibles dans l'historique GitHub). Vérifié en mode démonstration ; règles à vérifier sur le site réel. |

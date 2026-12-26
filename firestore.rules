@@ -36,9 +36,9 @@ service cloud.firestore {
       return aProfil() && role() in ['intervenant', 'benevole'] && 'acces' in profil() && profil().acces.get(m, false) == true
         && (!('accesFin' in profil()) || profil().accesFin == 0 || profil().accesFin >= dateDuJour());
     }
-    function accesInscriptions() { return role() == 'benevole' && acces('inscriptions'); }
+    function accesInscriptions() { return (role() == 'benevole' || accueilli()) && acces('inscriptions'); }
     // Depuis 1.32.0 : coordonnées du portage réservées à l'administratrice et aux bénévoles (étudiant·es, services civiques et stagiaires compris : même rôle), jamais aux intervenant·es.
-    function accesCoordPortage() { return role() == 'benevole' && acces('portage'); }
+    function accesCoordPortage() { return (role() == 'benevole' || accueilli()) && acces('portage'); }
 
     // Profil : chacun lit le sien ; seul l'admin lit/écrit les autres.
     match /users/{uid} {
@@ -72,6 +72,12 @@ service cloud.firestore {
 
     // Accueils (v1.20.0) : jeunes adultes (bourse), services civiques, stagiaires. Aucune donnée de santé. Administratrice uniquement.
     match /accueils/{id} { allow read, write: if estAdmin(); }
+
+    // Horaires de mission (v1.38.0) : saisis par l'administratrice seule ; le jeune adulte, service civique ou stagiaire lit uniquement les siens. Aucun motif d'absence.
+    match /horaires/{id} {
+      allow read: if estAdmin() || (accueilli() && resource.data.compteUid == request.auth.uid);
+      allow write: if estAdmin();
+    }
 
     // Séances / appels : l'intervenant enregistre mais ne valide pas
     match /seances/{id} {
