@@ -1035,7 +1035,7 @@ export const MODULES_ACCES = { materiel: 'Matériel', portage: 'Portage de repas
 /** « 2026-12-31 » → 20261231 (0 si la date est invalide). Sert à comparer sans fuseau et à écrire la règle Firestore. */
 export const dateEnNombre = iso => (/^\d{4}-\d{2}-\d{2}$/.test(iso || '') ? Number(iso.replace(/-/g, '')) : 0);
 /**
- * Un compte a-t-il accès à un module ? L'administratrice : toujours. Intervenant·e : jamais aux inscriptions (elle ou il ne renseigne que la présence ou l'absence) ;
+ * Un compte a-t-il accès à un module ? L'administratrice : toujours. Intervenant·e : pas d'inscriptions (sauf jeune adulte, service civique ou stagiaire, si la case est cochée) ;
  * Matériel et Portage seulement si la case est cochée. Bénévole : seulement les cases cochées. L'accès s'arrête après la date « jusqu'au » (incluse) si elle est indiquée.
  */
 export function accesActif(user, module, auj) {
@@ -1043,7 +1043,7 @@ export function accesActif(user, module, auj) {
   if (user.role === 'admin') return true;
   if (missionTerminee(user, auj)) return false;
   if (user.role !== 'intervenant' && user.role !== 'benevole') return false;
-  if (module === 'inscriptions' && user.role !== 'benevole') return false;
+  if (module === 'inscriptions' && user.role !== 'benevole' && !estAccueilli(user)) return false;
   // Guide Administratrice (v1.35.0) : accès SUPPLÉMENTAIRE, en plus du guide déjà accessible à tout intervenant·e ou bénévole (voir views-aide.js, guidesVisibles).
   if (!(user.acces && user.acces[module] === true)) return false;
   const fin = Number(user.accesFin) || 0;
@@ -1074,7 +1074,7 @@ export function dossierDe(u, accueils, statut = u && u.statut) {
 /** Texte court des accès d'un compte, pour la liste de l'Équipe. */
 export function resumeAcces(user, auj) {
   if (!user || (user.role !== 'intervenant' && user.role !== 'benevole')) return [];
-  const R = Object.entries(MODULES_ACCES).filter(([k]) => !(k === 'inscriptions' && user.role !== 'benevole') && user.acces && user.acces[k] === true).map(([, l]) => l);
+  const R = Object.entries(MODULES_ACCES).filter(([k]) => !(k === 'inscriptions' && user.role !== 'benevole' && !estAccueilli(user)) && user.acces && user.acces[k] === true).map(([, l]) => l);
   if (!R.length) return [];
   const fin = Number(user.accesFin) || 0;
   return [`Accès : ${R.join(', ')}${fin ? (dateEnNombre(auj) > fin ? ' (terminé le ' : ' (jusqu\'au ') + fmtDate(user.accesJusqu || String(fin).replace(/^(\d{4})(\d{2})(\d{2})$/, '$1-$2-$3')) + ')' : ''}`];
@@ -1114,7 +1114,7 @@ export const ONGLETS_ACCUEIL = { bourse: 'Jeunes adultes (bourse)', civique: 'Se
 export const ETATS_CONVENTION = { sans: 'Pas de convention', asigner: 'À signer', signee: 'Signée' };
 export const OBJECTIF_HEURES_DEFAUT = 50, MONTANT_BOURSE_DEFAUT = 500;
 const ecartJours = (a, b) => Math.round((Date.parse(b + 'T12:00:00Z') - Date.parse(a + 'T12:00:00Z')) / 864e5);
-const plusJours = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
+export const plusJours = (iso, n) => new Date(Date.parse(iso + 'T12:00:00Z') + n * 864e5).toISOString().slice(0, 10);
 export const nomAccueil = d => `${d.prenom || ''} ${d.nom || ''}`.trim() || 'Personne';
 /** Situation d'un accueil : 'clos' (clôturé à la main), 'avenir', 'encours' ou 'termine' (date de fin dépassée mais pas encore clôturé). */
 export function statutAccueil(d, auj) {
@@ -1547,4 +1547,70 @@ export function tableauxResidence(data, an) {
         ['Interventions exceptionnelles', s.interventionsExceptionnelles], ['Temps consacré aux interventions exceptionnelles (minutes)', s.tempsInterventionsExceptionnellesMinutes]
       ] }
   ];
+}
+
+/* ---------- Horaires des jeunes adultes, services civiques et stagiaires (v1.38.0) ----------
+ * Document « horaires/{id du dossier} » : modeles [{du, jours:{1..7: « 09:00-12:00, 14:00-17:00 »}}] (chaque semaine type vaut à partir de sa date : le passé n'est pas effacé),
+ * jours {date: {prevu?, fait?}} (ajustements et réalisé ; fait = '' veut dire absent, sans aucun motif), fermetures [{du, au}], debut, fin, compteUid. */
+export const jourSemaine = iso => new Date(iso + 'T00:00:00Z').getUTCDay() || 7;
+export const lundiDe = iso => plusJours(iso, 1 - jourSemaine(iso));
+/** Jours fériés en France métropolitaine (hors Alsace-Moselle). */
+export function joursFeries(an) {
+  const a = an % 19, b = Math.floor(an / 100), c = an % 100, d = Math.floor(b / 4), e = b % 4, f = Math.floor((b + 8) / 25), g = Math.floor((b - f + 1) / 3);
+  const h = (19 * a + b - d - g + 15) % 30, i = Math.floor(c / 4), k = c % 4, l = (32 + 2 * e + 2 * i - h - k) % 7, m = Math.floor((a + 11 * h + 22 * l) / 451);
+  const mois = Math.floor((h + l - 7 * m + 114) / 31), jour = ((h + l - 7 * m + 114) % 31) + 1, paques = `${an}-${String(mois).padStart(2, '0')}-${String(jour).padStart(2, '0')}`;
+  return new Set([`${an}-01-01`, plusJours(paques, 1), `${an}-05-01`, `${an}-05-08`, plusJours(paques, 39), plusJours(paques, 50), `${an}-07-14`, `${an}-08-15`, `${an}-11-01`, `${an}-11-11`, `${an}-12-25`]);
+}
+/** « 09:00-12:00, 14:00-17:30 » → minutes (null si le texte est invalide). */
+export function minutesCreneaux(t) {
+  let total = 0, prec = 0;
+  for (const c of String(t || '').split(',').map(x => x.trim()).filter(Boolean)) {
+    const m = /^(\d{2}):(\d{2})-(\d{2}):(\d{2})$/.exec(c); if (!m) return null;
+    const de = +m[1] * 60 + +m[2], a = +m[3] * 60 + +m[4];
+    if (de < prec || a <= de || a > 1440 || de % 15 || a % 15) return null;
+    total += a - de; prec = a;
+  }
+  return total;
+}
+export const dureeTexte = min => { const s = min < 0 ? '− ' : '', v = Math.abs(min), m = v % 60; return `${s}${Math.floor(v / 60)} h${m ? ' ' + String(m).padStart(2, '0') : ''}`; };
+export const creneauxTexte = t => String(t || '').split(',').map(x => x.trim()).filter(Boolean).map(x => x.replace(/(\d{2}):(\d{2})/g, (_, h, m) => `${+h} h${m === '00' ? '' : ' ' + m}`).replace('-', ' – ')).join(', ');
+export const modeleAu = (h, date) => { const M = [...((h && h.modeles) || [])].sort((a, b) => a.du.localeCompare(b.du)); return M.filter(m => m.du <= date).pop() || M[0] || null; };
+/** Le jour d'une mission : prévu, réalisé (undefined tant que non confirmé) et, le cas échéant, férié ou fermeture. */
+export function jourHoraire(h, date) {
+  const j = (h && h.jours && h.jours[date]) || {}, hors = (h.debut && date < h.debut) || (h.fin && date > h.fin);
+  const motif = joursFeries(+date.slice(0, 4)).has(date) ? 'Férié' : ((h.fermetures || []).some(f => date >= f.du && date <= f.au) ? 'Fermeture' : '');
+  const modele = modeleAu(h, date);
+  const prevu = hors ? '' : j.prevu !== undefined ? j.prevu : motif || !modele ? '' : (modele.jours[jourSemaine(date)] || '');
+  return { date, hors: !!hors, motif, prevu, fait: j.fait, min: minutesCreneaux(prevu) || 0, minFait: j.fait === undefined ? null : minutesCreneaux(j.fait) || 0 };
+}
+export function semaineHoraire(h, lundi) {
+  const jours = [0, 1, 2, 3, 4, 5, 6].map(n => jourHoraire(h, plusJours(lundi, n))), faits = jours.filter(j => j.minFait !== null);
+  const fait = faits.reduce((s, j) => s + j.minFait, 0);
+  return { lundi, jours, prevu: jours.reduce((s, j) => s + j.min, 0), fait, confirmes: faits.length, ecart: fait - faits.reduce((s, j) => s + j.min, 0) };
+}
+/** Toutes les semaines de la mission (au plus deux ans). */
+export function semainesMission(h) {
+  if (!h || !h.debut || !h.fin || h.fin < h.debut) return [];
+  const R = []; for (let l = lundiDe(h.debut); l <= h.fin && R.length < 106; l = plusJours(l, 7)) R.push(semaineHoraire(h, l));
+  return R;
+}
+/** Repères de durée (service civique : 24 à 48 h par semaine, 6 jours au plus ; stagiaire : règles du personnel, repères légaux 10 h par jour et 48 h par semaine). */
+export function alertesHoraires(h, type) {
+  const S = semainesMission(h), A = [];
+  if (type !== 'civique' && type !== 'stagiaire') return A;
+  const valeur = (j) => (j.minFait === null ? j.min : j.minFait);
+  const lourdes = S.filter(s => s.jours.reduce((n, j) => n + valeur(j), 0) > 48 * 60);
+  if (lourdes.length) A.push(`Plus de 48 h sur ${lourdes.length} semaine(s), dont celle du ${fmtDate(lourdes[0].lundi)}.`);
+  if (type === 'civique') {
+    if (S.some(s => s.jours.filter(j => valeur(j) > 0).length > 6)) A.push('Une semaine compte 7 jours : 6 au maximum.');
+    const pleines = S.filter(s => s.jours.every(j => !j.hors && !j.motif));
+    if (pleines.length && h.modeles && h.modeles.length) { const moy = pleines.reduce((n, s) => n + s.prevu, 0) / pleines.length; if (moy < 24 * 60) A.push(`Moyenne prévue de ${dureeTexte(Math.round(moy / 15) * 15)} par semaine : au moins 24 h attendues.`); }
+  } else if (S.some(s => s.jours.some(j => valeur(j) > 600))) A.push('Une journée dépasse 10 h.');
+  return A;
+}
+/** Bourse : le réalisé alimente le journal d'heures (une ligne par jour), sans doubler une saisie faite à la main. */
+export function avecHeuresHoraires(d, date, min, par) {
+  const autres = (Array.isArray(d.heures) ? d.heures : []).filter(x => x.id !== 'hz-' + date);
+  if (min > 0 && !autres.some(x => x.date === date)) autres.push({ id: 'hz-' + date, date, heures: min / 60, mission: 'Horaires', validee: true, par });
+  return { ...d, heures: autres };
 }

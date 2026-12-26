@@ -14,8 +14,8 @@ import { P, moduleActif } from './parametres.js';
 import { classeur, documentHtml, imprimer } from './backup.js';
 import { S, pret, chargement, $, esc, aujourdhui, initiales, render, toast, modal, closeModal, confirmer, telecharger, sauver, mettreCorbeille, peutAdmin } from './ui.js';
 
-/** Administratrice ou bénévole (y compris étudiant·e, service civique, stagiaire : même rôle) : seuls à voir les coordonnées (téléphone, adresse). Jamais les intervenant·es ni les partenaires. */
-const peutCoordPortage = () => S.user && (S.user.role === 'admin' || S.user.role === 'benevole');
+/** Administratrice, bénévole, jeune adulte, service civique ou stagiaire : voient les coordonnées (téléphone, adresse). Jamais les intervenant·es de l'équipe du service ni les partenaires. */
+const peutCoordPortage = () => S.user && (S.user.role === 'admin' || S.user.role === 'benevole' || L.estAccueilli(S.user));
 
 const ONGLETS = [['beneficiaires', 'Bénéficiaires'], ['journal', 'Journal de suivi'], ['echanges', 'Échanges avec le prestataire'], ['stats', 'Statistiques annuelles']];
 export const ongletPortage = () => (ONGLETS.some(o => o[0] === S.ongletPortage) ? S.ongletPortage : 'beneficiaires');

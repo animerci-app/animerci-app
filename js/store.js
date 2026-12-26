@@ -89,7 +89,7 @@ function backendDemo() {
     async creerCompte(email) { return 'demo-' + uid(); },
     async changerMdp() { /* démonstration : pas de mot de passe */ },
     async resetMdp() { /* démonstration : aucun e-mail envoyé */ },
-    async reset() { data = donneesDemo(); charger_users(); sauver(); COLS.concat(['users', 'corbeille', 'journal', 'parametres', 'contacts', 'echanges', 'conventions', 'materiel', 'emprunts', 'mouvements', 'portage', 'portageCoord', 'portageEchanges', 'portageJournal', 'lienSocial', 'accueils', 'seniorsLite', 'depenses', 'regie', 'questionnaires', 'reponsesQuestionnaire', 'voyages', 'residencePersonnel', 'residenceFamilles', 'residenceResidents', 'residenceJournal', 'residenceRemplacements', 'residenceInterventions']).forEach(notifier); }
+    async reset() { data = donneesDemo(); charger_users(); sauver(); COLS.concat(['users', 'corbeille', 'journal', 'parametres', 'contacts', 'echanges', 'conventions', 'materiel', 'emprunts', 'mouvements', 'portage', 'portageCoord', 'portageEchanges', 'portageJournal', 'lienSocial', 'accueils', 'horaires', 'seniorsLite', 'depenses', 'regie', 'questionnaires', 'reponsesQuestionnaire', 'voyages', 'residencePersonnel', 'residenceFamilles', 'residenceResidents', 'residenceJournal', 'residenceRemplacements', 'residenceInterventions']).forEach(notifier); }
   };
 }
 

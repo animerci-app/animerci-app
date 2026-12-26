@@ -7,6 +7,7 @@ import * as L from './logic.js';
 import { P, moduleActif } from './parametres.js';
 import { classeur, documentHtml, imprimer } from './backup.js';
 import { S, pret, chargement, $, esc, aujourdhui, initiales, render, toast, modal, closeModal, confirmer, telecharger, sauver, mettreCorbeille, peutAdmin, go } from './ui.js';
+import { synchroHoraires } from './horaires.js';
 
 const ONGLETS = [...Object.entries(L.ONGLETS_ACCUEIL), ['chiffres', 'Chiffres de l\'année']];
 export const ongletAccueils = () => (ONGLETS.some(o => o[0] === S.ongletAccueils) ? S.ongletAccueils : 'bourse');
@@ -24,12 +25,12 @@ export function ongletsEquipe(actif) {
   return `<div class="filters" role="tablist">${t.map(([k, l]) => `<button role="tab" data-action="ac-tab" data-v="${k}" aria-pressed="${actif === k}">${l}</button>`).join('')}</div>`;
 }
 /** Depuis la fiche d'une personne : ouvre son dossier, ou le prépare avec nom et e-mail. */
-export function ouvrirDossier(u, type, fin) {
+export function ouvrirDossier(u, type, fin, debut) {
   const d = L.dossierDe(u, liste(), type);
   S.ongletAccueils = type; go('accueils');
   if (d) return detail(d.id, d);
   const mots = String(u.nom || '').trim().split(/\s+/), prenom = mots.length > 1 ? mots.shift() : '';
-  formulaire(null, type, { nom: mots.join(' '), prenom, email: u.email || '', fin: fin || '', compteUid: u.id });
+  formulaire(null, type, { nom: mots.join(' '), prenom, email: u.email || '', debut: debut || '', fin: fin || '', compteUid: u.id });
 }
 
 /* ---------- Écran ---------- */
@@ -78,7 +79,7 @@ function detail(id, d = accueilDe(id)) {
     <div class="quick" style="margin-top:12px"><button class="btn sec" data-action="ac-dossier" data-id="${esc(d.id)}" data-v="valide">${d.valideLe ? 'Corriger la date de validation' : 'Noter la validation du dossier'}</button><button class="btn sec" data-action="ac-dossier" data-id="${esc(d.id)}" data-v="verse">${d.verseLe ? 'Corriger le versement' : 'Noter le versement de la bourse'}</button></div>` : ''}
   ${d.type !== 'bourse' ? `<h3 style="margin:14px 0 6px">Rendez-vous de suivi</h3>${rdv.length ? rdv.map(r => `<div class="row" style="border-top:1px solid var(--ligne);padding:5px 0;align-items:center"><span class="pill p-bleu">${esc(fr(r.date))}</span><div class="grow">${esc(r.objet || 'Rendez-vous de suivi')}</div><button class="btn ghost" data-action="ac-r-del" data-id="${esc(d.id)}" data-r="${esc(r.id)}" aria-label="Supprimer ce rendez-vous">✕</button></div>`).join('') : '<p class="sub">Aucun rendez-vous noté.</p>'}
     <div class="two" style="margin-top:8px"><div class="field"><label for="r1">Date</label><input id="r1" type="date"></div><div class="field"><label for="r2">Objet <small class="sub">(facultatif)</small></label><input id="r2" maxlength="120" autocomplete="off" placeholder="Ex. : point à mi-parcours"></div></div><button class="btn sec" data-action="ac-r-add" data-id="${esc(d.id)}">Ajouter ce rendez-vous</button>` : ''}
-  <div class="quick" style="margin-top:16px"><button class="btn" data-action="ac-form" data-id="${esc(d.id)}">Modifier la fiche</button><button class="btn sec" data-action="ac-clore" data-id="${esc(d.id)}">${d.clos ? 'Rouvrir' : 'Clore la fiche'}</button><button class="btn ghost" data-action="close">Fermer</button><button class="btn ghost" data-action="ac-suppr" data-id="${esc(d.id)}" style="margin-left:auto">Supprimer</button></div>`);
+  <div class="quick" style="margin-top:16px"><button class="btn" data-action="hor-ouvrir" data-id="${esc(d.id)}">Horaires</button><button class="btn sec" data-action="ac-form" data-id="${esc(d.id)}">Modifier la fiche</button><button class="btn sec" data-action="ac-clore" data-id="${esc(d.id)}">${d.clos ? 'Rouvrir' : 'Clore la fiche'}</button><button class="btn ghost" data-action="close">Fermer</button><button class="btn ghost" data-action="ac-suppr" data-id="${esc(d.id)}" style="margin-left:auto">Supprimer</button></div>`);
 }
 
 /* ---------- Formulaire ---------- */
@@ -88,7 +89,7 @@ function formulaire(id, type, init = {}) {
   modal(`<h2>${id ? esc(L.nomAccueil(e)) : 'Nouvelle fiche : ' + L.TYPES_ACCUEIL[type]}</h2>
   <div class="two"><div class="field"><label for="a1">Nom</label><input id="a1" maxlength="80" autocomplete="off" value="${esc(e.nom || '')}"></div><div class="field"><label for="a2">Prénom</label><input id="a2" maxlength="80" autocomplete="off" value="${esc(e.prenom || '')}"></div></div>
   <div class="two"><div class="field"><label for="a3">Téléphone <small class="sub">(facultatif)</small></label><input id="a3" type="tel" maxlength="30" autocomplete="off" value="${esc(e.tel || '')}"></div><div class="field"><label for="a4">E-mail <small class="sub">(facultatif)</small></label><input id="a4" type="email" maxlength="120" autocomplete="off" value="${esc(e.email || '')}"></div></div>
-  <div class="two"><div class="field"><label for="a5">Début</label><input id="a5" type="date" value="${esc(e.debut || '')}"></div><div class="field"><label for="a6">Fin</label><input id="a6" type="date" value="${esc(e.fin || '')}"></div></div>
+  <div class="two"><div class="field"><label for="a5">Début <small class="sub">(obligatoire)</small></label><input id="a5" type="date" value="${esc(e.debut || '')}"></div><div class="field"><label for="a6">Fin <small class="sub">(obligatoire)</small></label><input id="a6" type="date" value="${esc(e.fin || '')}"></div></div>
   ${type === 'stagiaire' ? `<div class="two"><div class="field"><label for="a7">Établissement</label><input id="a7" maxlength="120" autocomplete="off" value="${esc(e.etablissement || '')}"></div><div class="field"><label for="a8">Référent·e (tuteur ou tutrice)</label><input id="a8" maxlength="120" autocomplete="off" value="${esc(e.referent || '')}"></div></div>` : ''}
   ${type === 'bourse' ? `<div class="two"><div class="field"><label for="a9">Objectif d'heures</label><input id="a9" type="number" min="1" max="1000" value="${esc(e.objectifHeures || '')}"></div><div class="field"><label for="a10">Montant de la bourse (€)</label><input id="a10" type="number" min="0" max="100000" step="1" value="${esc(e.montant == null ? '' : e.montant)}"></div></div>
     <div class="field"><label for="a11">État du dossier</label><select id="a11">${[...new Set([...P('accueils.etatsDossier'), e.etatDossier].filter(Boolean))].map(x => `<option ${e.etatDossier === x ? 'selected' : ''}>${esc(x)}</option>`).join('')}</select></div>` : ''}
@@ -108,11 +109,13 @@ function formulaire(id, type, init = {}) {
     if (type === 'stagiaire') { d.etablissement = v('a7'); d.referent = v('a8'); }
     if (type === 'bourse') { d.objectifHeures = Number(v('a9')); d.montant = v('a10') === '' ? '' : Number(v('a10')); d.etatDossier = v('a11'); }
     if (type === 'civique') { d.objectifs = v('a13'); d.pointsOrganisation = v('a14'); }
-    const err = L.erreurAccueil(d); if (err) return toast(err);
+    const err = L.erreurAccueil(d) || (!d.debut || !d.fin ? 'Indiquez le début et la fin de la mission.' : ''); if (err) return toast(err);
     const nid = await sauver('accueils', d, 'Fiche enregistrée');
     // La date de fin du dossier relié devient celle du compte (prolongation ou raccourcissement de la mission).
     const u = S.cache.users.find(x => (d.compteUid && x.id === d.compteUid) || (x.email && d.email && x.email.toLowerCase() === d.email.toLowerCase()));
-    if (u && L.estAccueilli(u) && u.statut === type && (u.finMission || '') !== (d.fin || '')) await sauver('users', { id: u.id, ...L.champsStatut(type, d.fin) }, 'Date de fin du compte mise à jour');
+    if (u && L.estAccueilli(u) && u.statut === type && (u.finMission || '') !== (d.fin || '')) await sauver('users', { id: u.id, ...L.champsStatut(type, d.fin), ...(u.accesJusqu && u.accesJusqu === u.finMission ? L.champsAcces(u.acces, d.fin) : {}) }, 'Date de fin du compte mise à jour');
+    if (u && L.estAccueilli(u) && u.statut === type && d.debut && u.debutMission !== d.debut) await sauver('users', { id: u.id, debutMission: d.debut }, 'Date de début du compte mise à jour');
+    await synchroHoraires({ ...(id ? e : {}), ...d, id: nid, ...(u && !d.compteUid ? { compteUid: u.id } : {}) });
     closeModal(); detail(nid, { ...(id ? e : {}), ...d, id: nid });
   };
 }
@@ -171,7 +174,7 @@ export const actions = {
   'ac-r-del': el => peutAdmin() && maj(el.dataset.id, d => L.sansRdv(d, el.dataset.r), 'Rendez-vous supprimé'),
   'ac-dossier': el => peutAdmin() && dateDossier(el.dataset.id, el.dataset.v),
   'ac-clore': el => peutAdmin() && maj(el.dataset.id, d => ({ ...d, clos: !d.clos }), 'Fiche mise à jour'),
-  'ac-suppr': el => { const d = accueilDe(el.dataset.id); if (!d || !peutAdmin()) return; confirmer('Supprimer cette fiche ?', `« ${L.nomAccueil(d)} » va à la corbeille (restaurable pendant ${P('securite.joursCorbeille')} jours).`, 'Supprimer', async () => { await mettreCorbeille('accueils', d); await store.remove('accueils', d.id); closeModal(); toast('Fiche mise à la corbeille'); }); },
+  'ac-suppr': el => { const d = accueilDe(el.dataset.id); if (!d || !peutAdmin()) return; confirmer('Supprimer cette fiche ?', `« ${L.nomAccueil(d)} » va à la corbeille (restaurable pendant ${P('securite.joursCorbeille')} jours).`, 'Supprimer', async () => { const h = await store.lireDoc('horaires', d.id); await mettreCorbeille('accueils', d, h ? { horaires: [h] } : {}); await store.remove('accueils', d.id); if (h) await store.remove('horaires', d.id); closeModal(); toast('Fiche mise à la corbeille'); }); },
   'ac-xlsx': () => { if (!peutAdmin()) return; const an = anneeAccueils(); telecharger(`accueils-${an}.xlsx`, classeur(tableaux(an), entete(an)), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'); toast('Fichier Excel téléchargé'); },
   'ac-pdf': () => { if (!peutAdmin()) return; const an = anneeAccueils(); imprimer(documentHtml(tableaux(an), entete(an), `Accueils : chiffres ${an}`)); }
 };

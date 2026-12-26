@@ -13,6 +13,7 @@ import * as pg from './portage.js';
 import * as ls from './liensocial.js';
 import * as res from './residence.js';
 import * as ac from './accueils.js';
+import * as hor from './horaires.js';
 import * as ins from './inscrire.js';
 import * as bud from './budgets.js';
 import * as reg from './regie.js';
@@ -27,6 +28,7 @@ import { VERSION } from './version.js';
 import * as pa from './parametres.js';
 import { P, moduleActif } from './parametres.js';
 import * as aide from './views-aide.js';
+import * as bulles from './bulles.js';
 
 // Ordre des rubriques : regroupé en 6 blocs visuels (v1.24.0), selon l'enchaînement réel du travail du service plutôt que l'ordre d'ajout des lots (voir GROUPES ci-dessous).
 const NAV = {
@@ -38,8 +40,8 @@ const NAV = {
     ['parametres', 'Paramètres', '⚙'], ['sauvegarde', 'Sécurité', '⛨'], ['aide', 'Aide', '?']],
   // Intervenant·e : ses activités et le planning ; bénévole : le planning. Matériel, Portage, Budgets et régie, Résidence, Saisie des inscriptions s'ajoutent si l'administratrice a coché l'accès (Équipe).
   // Aide (v1.35.0) : son propre guide (Équipe pour l'intervenant·e, Stagiaires pour le ou la bénévole) est toujours accessible ; l'administratrice peut, en plus, cocher dans Équipe l'accès à son guide complet (voir logic.js, accesActif, module « aide »).
-  intervenant: [['activites', 'Mes activités', '♥'], ['planning', 'Planning', '▦'], ['portage', 'Portage', '◉'], ['residence', 'Résidence', '🏠'], ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'], ['aide', 'Aide', '?']],
-  benevole: [['planning', 'Planning', '▦'], ['portage', 'Portage', '◉'], ['residence', 'Résidence', '🏠'], ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'], ['inscrire', 'Inscriptions', '✎'], ['aide', 'Aide', '?']],
+  intervenant: [['activites', 'Mes activités', '♥'], ['horaires', 'Mes horaires', '◷'], ['planning', 'Planning', '▦'], ['portage', 'Portage', '◉'], ['residence', 'Résidence', '🏠'], ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'], ['inscrire', 'Inscriptions', '✎'], ['aide', 'Aide', '?']],
+  benevole: [['planning', 'Planning', '▦'], ['horaires', 'Mes horaires', '◷'], ['portage', 'Portage', '◉'], ['residence', 'Résidence', '🏠'], ['materiel', 'Matériel', '▣'], ['budgets', 'Budgets', '💰'], ['regie', 'Régie', '🏦'], ['inscrire', 'Inscriptions', '✎'], ['aide', 'Aide', '?']],
   partenaire: [['mespart', 'Mes échanges', '⇄']]
 };
 // Regroupement visuel du menu (v1.24.0), validé par l'équipe projet : l'enchaînement réel du travail du service plutôt que l'ordre d'ajout des lots.
@@ -47,7 +49,7 @@ const NAV = {
 const GROUPES = [
   { titre: 'Pilotage du jour', cles: ['home', 'chercher', 'taches', 'bilans'] },
   { titre: 'Publics accompagnés', cles: ['seniors', 'portage', 'liensocial', 'residence'] },
-  { titre: 'Activités et sorties', cles: ['activites', 'planning', 'questionnaires', 'voyages'] },
+  { titre: 'Activités et sorties', cles: ['horaires', 'activites', 'planning', 'questionnaires', 'voyages'] },
   { titre: 'Partenaires et équipe', cles: ['annuaire', 'partenaires', 'equipe'] },
   { titre: 'Ressources', cles: ['materiel', 'budgets', 'regie'] },
   { titre: 'Administration', cles: ['parametres', 'sauvegarde', 'aide'] }
@@ -56,13 +58,13 @@ const GROUPES = [
 const FACULTATIFS = { taches: 'taches', bilans: 'bilans', portage: 'portage', accueils: 'accueils', budgets: 'budgets', regie: 'budgets', questionnaires: 'questionnaires', voyages: 'voyages' };
 // « aide » n'y figure plus : le menu Aide (son propre guide) est désormais toujours visible pour l'intervenant·e et le ou la bénévole (voir NAV ci-dessus) ; l'accès supplémentaire au guide Administratrice se gère à l'intérieur de l'écran Aide lui-même, pas au niveau de ce menu.
 const ACCES_NAV = { materiel: 'materiel', portage: 'portage', inscrire: 'inscriptions', budgets: 'budgets', regie: 'budgets', residence: 'residence' };
-export const navPour = user => ((user && NAV[user.role]) || []).filter(([k]) => (!(k in FACULTATIFS) || moduleActif(FACULTATIFS[k])) && (user.role === 'admin' || !(k in ACCES_NAV) || L.accesActif(user, ACCES_NAV[k], aujourdhui())));
+export const navPour = user => ((user && NAV[user.role]) || []).filter(([k]) => (!(k in FACULTATIFS) || moduleActif(FACULTATIFS[k])) && (k !== 'horaires' || L.estAccueilli(user)) && (user.role === 'admin' || !(k in ACCES_NAV) || L.accesActif(user, ACCES_NAV[k], aujourdhui())));
 const ACCUEIL = { admin: 'home', intervenant: 'activites', benevole: 'planning', partenaire: 'mespart' };
 
 /* ---------- Données ---------- */
 // Chargement à la demande : on ne s'abonne qu'à ce que l'écran ouvert affiche (voir donnees.js). Chaque abonnement n'est créé qu'une fois.
 let unsubs = [], parts = {}, actifs = new Set(), minuteurPurge = null, rendu = false;
-const COLS_ECOUTE = COLS.concat(['users', 'corbeille', 'journal', 'parametres', 'contacts', 'echanges', 'conventions', 'materiel', 'emprunts', 'mouvements', 'portage', 'portageCoord', 'portageEchanges', 'portageJournal', 'lienSocial', 'accueils', 'seniorsLite', 'depenses', 'regie', 'questionnaires', 'reponsesQuestionnaire', 'voyages', 'residencePersonnel', 'residenceFamilles', 'residenceResidents', 'residenceJournal', 'residenceRemplacements', 'residenceInterventions']);
+const COLS_ECOUTE = COLS.concat(['users', 'corbeille', 'journal', 'parametres', 'contacts', 'echanges', 'conventions', 'materiel', 'emprunts', 'mouvements', 'portage', 'portageCoord', 'portageEchanges', 'portageJournal', 'lienSocial', 'accueils', 'horaires', 'seniorsLite', 'depenses', 'regie', 'questionnaires', 'reponsesQuestionnaire', 'voyages', 'residencePersonnel', 'residenceFamilles', 'residenceResidents', 'residenceJournal', 'residenceRemplacements', 'residenceInterventions']);
 function planifierRendu() { if (rendu) return; rendu = true; Promise.resolve().then(() => { rendu = false; render(); }); }
 function listen(col, key, filtre, opts) {
   unsubs.push(store.subscribe(col, (rows, err) => {
@@ -77,7 +79,7 @@ function listen(col, key, filtre, opts) {
 function synchroniser() {
   const u = S.user; if (!u || !u.role) return;
   const mes = (u.activites || []);
-  for (const b of besoins({ role: u.role, uid: u.uid, view: S.view, actId: S.actId, mois: S.moisPlan || { a: new Date().getFullYear(), m: new Date().getMonth() }, nbMois: S.nbMois, stat: S.stat, anPart: S.anPart, partId: S.partId, ongletMat: mat.ongletMat(), anMat: S.anMat, ongletPortage: pg.ongletPortage(), anPortage: S.anPortage, portageActif: moduleActif('portage'), anLS: S.anLS, ongletRes: res.ongletResidence(), anRes: S.anRes, anBudgets: bud.anneeBudgets(), anRegie: reg.anneeRegie(), budgetsActif: moduleActif('budgets'), acces: { materiel: L.accesActif(u, 'materiel', aujourdhui()), portage: L.accesActif(u, 'portage', aujourdhui()), inscriptions: L.accesActif(u, 'inscriptions', aujourdhui()), budgets: L.accesActif(u, 'budgets', aujourdhui()), residence: L.accesActif(u, 'residence', aujourdhui()) }, inscrActId: S.inscrActId, decembre: aujourdhui().slice(5, 7) === '12' && moduleActif('accueils'), matHisto: S.matHisto, matPersonnes: S.matPersonnes, horizonPeremption: ajouterJours(aujourdhui(), P('materiel.alertePeremptionJours')), questActId: S.questActId,
+  for (const b of besoins({ role: u.role, accueilli: L.estAccueilli(u), uid: u.uid, view: S.view, horId: S.horId, actId: S.actId, mois: S.moisPlan || { a: new Date().getFullYear(), m: new Date().getMonth() }, nbMois: S.nbMois, stat: S.stat, anPart: S.anPart, partId: S.partId, ongletMat: mat.ongletMat(), anMat: S.anMat, ongletPortage: pg.ongletPortage(), anPortage: S.anPortage, portageActif: moduleActif('portage'), anLS: S.anLS, ongletRes: res.ongletResidence(), anRes: S.anRes, anBudgets: bud.anneeBudgets(), anRegie: reg.anneeRegie(), budgetsActif: moduleActif('budgets'), acces: { materiel: L.accesActif(u, 'materiel', aujourdhui()), portage: L.accesActif(u, 'portage', aujourdhui()), inscriptions: L.accesActif(u, 'inscriptions', aujourdhui()), budgets: L.accesActif(u, 'budgets', aujourdhui()), residence: L.accesActif(u, 'residence', aujourdhui()) }, inscrActId: S.inscrActId, decembre: aujourdhui().slice(5, 7) === '12' && moduleActif('accueils'), matHisto: S.matHisto, matPersonnes: S.matPersonnes, horizonPeremption: ajouterJours(aujourdhui(), P('materiel.alertePeremptionJours')), questActId: S.questActId,
     rechGlobale: S.rechGlobale, onglet: sec.ongletCourant(), auj: aujourdhui(), horizonSorties: ajouterJours(aujourdhui(), 60), activites: S.cache.activites, mesActivites: mes })) {
     const k = b.col + '|' + b.key; if (actifs.has(k)) continue;
     actifs.add(k); listen(b.col, b.key, b.filtre, b.opts);
@@ -155,7 +157,7 @@ function boutonNav(k, l, ic, courante) {
 }
 function nav() {
   const items = navPour(S.user), parCle = new Map(items.map(it => [it[0], it]));
-  const courante = S.view === 'activite' ? 'activites' : S.view === 'accueils' ? 'equipe' : S.view;
+  const courante = S.view === 'activite' ? 'activites' : S.view === 'accueils' || (S.view === 'horaires' && S.user.role === 'admin') ? 'equipe' : S.view;
   // Regroupement visuel (v1.24.0) : un groupe sans aucun item visible pour ce rôle ne s'affiche pas (ni titre, ni séparateur orphelin).
   // GROUPES décrit la mise en page de l'administratrice ; les rubriques propres aux autres rôles (ex. « Inscriptions » du bénévole, « Mes échanges » du partenaire) ne s'y trouvent pas :
   // elles sont ajoutées sans titre, dans un dernier bloc, pour ne jamais disparaître du menu (filet de sécurité).
@@ -171,16 +173,17 @@ function nav() {
     `<button class="nav-btn nav-compte" data-action="compte"><span aria-hidden="true" style="width:20px;text-align:center">☰</span><span>Compte</span></button>` +
     `<div class="foot"><div>${esc(S.user.nom)}</div><div style="font-size:12px;opacity:.7">Version ${VERSION}</div>${MODE_REEL ? '<button class="nav-btn" style="padding:6px 0;font-size:13px" data-action="mdp-form">Mon mot de passe</button>' : ''}${pwa.boutonInstaller()}<button class="nav-btn" style="padding:6px 0" data-action="logout">Se déconnecter</button>${MODE_REEL ? '' : '<button class="nav-btn" style="padding:6px 0;font-size:13px" data-action="reset-demo">Remettre les données de démonstration</button>'}</div>`;
 }
-const VUES = { home: core.accueil, seniors: core.seniors, taches: core.taches, planning: core.planning, bilans: core.bilans, activites: act.activites, activite: act.activite, annuaire: ann.annuaire, partenaires: part.partenaires, mespart: part.espacePartenaire, materiel: mat.materiel, budgets: bud.budgets, regie: reg.regie, portage: pg.portage, liensocial: ls.lienSocial, residence: res.residence, accueils: ac.accueils, questionnaires: quest.questionnaires, voyages: voy.voyages, inscrire: ins.inscrire, equipe: eq.equipe, sauvegarde: sec.securite, parametres: pa.parametres, aide: aide.aide };
+const VUES = { home: core.accueil, seniors: core.seniors, taches: core.taches, planning: core.planning, bilans: core.bilans, activites: act.activites, activite: act.activite, annuaire: ann.annuaire, partenaires: part.partenaires, mespart: part.espacePartenaire, materiel: mat.materiel, budgets: bud.budgets, regie: reg.regie, portage: pg.portage, liensocial: ls.lienSocial, residence: res.residence, accueils: ac.accueils, questionnaires: quest.questionnaires, voyages: voy.voyages, inscrire: ins.inscrire, equipe: eq.equipe, horaires: hor.horaires, sauvegarde: sec.securite, parametres: pa.parametres, aide: aide.aide };
 
 setRender(() => {
   synchroniser();
   const main = $('#main'), side = $('#nav'), banner = $('#banner');
   banner.innerHTML = MODE_REEL ? '' : '<div class="demo-banner">Mode démonstration : données fictives, enregistrées uniquement dans ce navigateur</div>';
+  if (!S.user || !S.user.role) bulles.fermer();
   if (!S.user) { side.innerHTML = ''; side.style.display = 'none'; document.querySelector('.app').style.display = 'block'; main.innerHTML = ecranConnexion(); apresConnexion(); return; }
   if (!S.user.role) { side.style.display = 'none'; main.innerHTML = ecranSansRole(); return; }
   document.querySelector('.app').style.display = ''; side.style.display = '';
-  const autorisees = navPour(S.user).map(x => x[0]).concat(['admin', 'intervenant'].includes(S.user.role) ? ['activite'] : [], S.user.role === 'admin' && moduleActif('accueils') ? ['accueils'] : []);
+  const autorisees = navPour(S.user).map(x => x[0]).concat(['admin', 'intervenant'].includes(S.user.role) ? ['activite'] : [], S.user.role === 'admin' && moduleActif('accueils') ? ['accueils', 'horaires'] : []);
   if (!autorisees.includes(S.view)) S.view = ACCUEIL[S.user.role];
   side.innerHTML = nav();
   const faible = MODE_REEL && S.mdpLongueur && S.mdpLongueur < P('securite.motDePasseMin') ? `<div class="err" role="alert" style="background:#fff6e0;border-color:#e0b060;color:#5a3a00"><b>Votre mot de passe est trop court</b> (minimum ${P('securite.motDePasseMin')} caractères). <button class="btn sec" data-action="mdp-form" style="margin-left:8px">Le changer maintenant</button></div>` : '';
@@ -198,16 +201,17 @@ setRender(() => {
   if (S.view === 'inscrire') ins.apresInscrire();
   if (S.view === 'sauvegarde') sec.apresSecurite();
   if (S.view === 'aide') aide.apresAide();
+  bulles.apres(S.user, navPour(S.user), GROUPES);
 });
 
 /* ---------- Événements ---------- */
 const actions = {
-  ...core.actions, ...act.actions, ...eq.actions, ...ann.actions, ...part.actions, ...mat.actions, ...bud.actions, ...reg.actions, ...pg.actions, ...ls.actions, ...res.actions, ...ac.actions, ...quest.actions, ...voy.actions, ...ins.actions, ...adhs.actions, ...sec.actions, ...pa.actions, ...imp.actions, ...pwa.actions, ...aide.actions,
+  ...core.actions, ...act.actions, ...eq.actions, ...ann.actions, ...part.actions, ...mat.actions, ...bud.actions, ...reg.actions, ...pg.actions, ...ls.actions, ...res.actions, ...ac.actions, ...hor.actions, ...quest.actions, ...voy.actions, ...ins.actions, ...adhs.actions, ...sec.actions, ...pa.actions, ...imp.actions, ...pwa.actions, ...aide.actions, ...bulles.actions,
   'rech-globale': () => rechGlobale(),
   close: () => closeModal(),
   compte: () => {
     const roles = { admin: 'Administratrice', intervenant: 'Intervenant·e', benevole: 'Bénévole', partenaire: 'Partenaire' };
-    modal(`<h2>Mon compte</h2><p style="margin:0"><b>${esc(S.user.nom)}</b></p><p class="sub" style="margin:0 0 12px">${esc(roles[S.user.role] || '')} · version ${VERSION}</p>
+    modal(`<h2>Mon compte</h2><p style="margin:0"><b>${esc(S.user.nom)}</b></p><p class="sub" style="margin:0 0 12px">${esc(L.estAccueilli(S.user) ? L.STATUTS_PERSONNE[S.user.statut] : roles[S.user.role] || '')} · version ${VERSION}</p>
     <div class="quick" style="flex-direction:column;align-items:stretch">
     ${MODE_REEL ? '<button class="btn sec" data-action="mdp-form">Changer mon mot de passe</button>' : '<button class="btn sec" data-action="reset-demo">Remettre les données de démonstration</button>'}
     <button class="btn" data-action="logout">Se déconnecter</button><button class="btn ghost" data-action="close">Fermer</button></div>${pwa.boutonInstaller(true)}`);

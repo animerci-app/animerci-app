@@ -38,7 +38,7 @@ export function besoins(c) {
     if (c.ongletPortage === 'journal') { const an = c.anPortage || c.auj.slice(0, 4); add('portageJournal', `an-${an}`, [['date', '>=', `${an}-01-01`], ['date', '<=', `${an}-12-31`]]); }
     if (c.role === 'admin') add('seniors', 'all');
     // Coordonnées du portage (téléphone, adresse ; v1.32.0) : administratrice et bénévoles (étudiant·es, services civiques, stagiaires compris : même rôle) seulement, jamais les intervenant·es.
-    if (c.role === 'admin' || c.role === 'benevole') add('portageCoord', 'all');
+    if (c.role === 'admin' || c.role === 'benevole' || c.accueilli) add('portageCoord', 'all');
   };
   // Lien social (lot B second temps, v1.24.0) : administratrice seule. Les contacts de l'année affichée.
   const lienSocial = () => {
@@ -63,13 +63,18 @@ export function besoins(c) {
   };
   // Saisie des inscriptions reçues sur papier ou par téléphone (bénévoles cochés) : liste restreinte des personnes (seniorsLite) et inscriptions de l'activité choisie
   const inscrire = () => {
-    if (c.view !== 'inscrire' || !peut('inscriptions') || c.role !== 'benevole') return;
+    if (c.view !== 'inscrire' || !peut('inscriptions') || (c.role !== 'benevole' && !c.accueilli)) return; // bénévoles cochés, et jeunes adultes, services civiques, stagiaires cochés
     add('seniorsLite', 'all');
     if (c.inscrActId) add('inscriptions', c.inscrActId, ['activiteId', '==', c.inscrActId]);
   };
+  // Horaires (v1.38.0) : l'administratrice depuis le dossier ; le jeune adulte, service civique ou stagiaire lit seulement les siens.
+  if (c.view === 'horaires') {
+    if (c.role === 'admin') { add('accueils', 'all'); add('users', 'all'); add('horaires', 'all'); }
+    else if (c.accueilli) add('horaires', 'moi', ['compteUid', '==', c.uid]);
+  }
   if (c.role === 'benevole') { add('activites', 'all'); materiel(); portage(); budgets(); residence(); inscrire(); return B; }
   if (c.role === 'intervenant') {
-    add('activites', 'all'); materiel(); portage(); budgets(); residence();
+    add('activites', 'all'); materiel(); portage(); budgets(); residence(); inscrire();
     for (const id of c.mesActivites || []) { add('inscriptions', id, ['activiteId', '==', id]); add('seances', id, ['activiteId', '==', id]); }
     return B;
   }

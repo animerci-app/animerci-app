@@ -70,7 +70,7 @@ export function aide() {
     ? `<div class="filters" role="tablist">${vis.map(k => `<button role="tab" data-action="aide-tab" data-v="${k}" aria-pressed="${tab === k}">${esc(GUIDES[k].label)}</button>`).join('')}</div>`
     : '';
   const sousTitre = S.user.role === 'admin' ? 'Mode d\'emploi et FAQ des 3 guides (Administratrice, Équipe, Stagiaires), directement dans l\'outil.' : 'Mode d\'emploi et FAQ de votre guide, directement dans l\'outil.';
-  const entete = `<div class="top"><div><h1>Aide</h1><p>${sousTitre}</p></div></div>`;
+  const entete = `<div class="top"><div><h1>Aide</h1><p>${sousTitre}</p></div><button class="btn sec" data-action="bulles-revoir">Revoir les explications</button></div>`;
   const installer = S.user.role === 'admin'
     ? `<div class="card" style="margin-bottom:14px"><p class="sub" style="margin-top:0">Pour installer ou mettre à jour les 3 guides, choisissez le fichier <b>AniMerci-guides.json</b>.</p><input type="file" id="fichierGuides" accept=".json,application/json"></div>`
     : '';

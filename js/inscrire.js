@@ -1,5 +1,5 @@
 // Saisie des inscriptions reçues sur papier ou par téléphone (lot E, v1.20.0).
-// Réservé aux bénévoles dont l'administratrice a coché « Saisie des inscriptions » (Équipe), avec une date de fin facultative. Les intervenant·es ne le peuvent pas.
+// Réservé aux bénévoles, jeunes adultes, services civiques et stagiaires dont l'administratrice a coché « Saisie des inscriptions » (Équipe), avec une date de fin facultative. Les intervenant·es de l'équipe du service ne le peuvent pas.
 // Ces bénévoles ne lisent pas les fiches des personnes : ils consultent une copie restreinte « seniorsLite » (nom, prénom, nom de jeune fille, statut, année de naissance, cotisation à régler),
 // sans téléphone ni adresse. Cette copie est tenue à jour par l'administratrice à chaque ouverture de « Personnes » (une écriture par fiche modifiée, aucune lecture en plus).
 // Chaque inscription saisie garde « saisi par » et reste modifiable par l'administratrice seule (statut, suppression).
